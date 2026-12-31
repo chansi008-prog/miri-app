@@ -1,0 +1,16 @@
+{
+  "name": "미리챙김",
+  "short_name": "미리챙김",
+  "description": "재난 상황별 준비 물품과 재고, 유통기한을 챙기는 앱",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F2F3EC",
+  "theme_color": "#1F6B62",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

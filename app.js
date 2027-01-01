@@ -1,5 +1,5 @@
 "use strict";
-const KEY = "miri-data", APP_VER = "v1.2";
+const KEY = "miri-data", APP_VER = "v1.3";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -107,7 +107,7 @@ function installHint() {
   if (isIOS) return `<div class="install"><span>Safari <b>공유 버튼</b>에서 <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요. 기록도 더 안전하게 남아요.</span><button class="small" data-do="hideinstall">닫기</button></div>`;
   return "";
 }
-const topBar = () => `<div class="top"><div class="brand">미리<b>챙김</b></div><button class="gear" data-open="home">${db.home.p + db.home.baby}명 · ${db.home.d}일 · ${levelName(db.level)} ${svg("gear")}</button></div>`;
+const topBar = () => `<div class="top"><div class="brand">미리<b>챙김</b><small>${APP_VER}</small></div><button class="gear" data-open="home">${db.home.p + db.home.baby}명 · ${db.home.d}일 · ${levelName(db.level)} ${svg("gear")}</button></div>`;
 
 const levelPick = s => `<div class="seg">${LEVELS.map(l => `<button data-level="${l.n}" aria-pressed="${db.level === l.n}">${l.name}<small>${kinds(l.n, s)}가지</small></button>`).join("")}</div><p class="small" style="margin:8px 0 0">${LEVELS[db.level - 1].line}</p>`;
 const sitPick = () => `<div class="chips">${SITS.map(s => `<button class="chip" data-off="${s.id}" aria-pressed="${!db.off[s.id]}">${s.name}</button>`).join("")}</div><p class="small" style="margin:8px 0 0">끄면 목록에서 빠지고, 그 재난에만 쓰는 물품도 나오지 않아요.</p>`;
@@ -233,7 +233,7 @@ function homeForm() {
   <div class="field"><span class="lb">어디까지 챙길까요</span>${levelPick()}</div>`;
 }
 function sheetWelcome() {
-  return `<div style="padding-top:24px" class="brand">미리<b>챙김</b></div><h2 style="margin-top:20px">우리 집에 맞게<br>수량을 계산할게요</h2><p class="lead">물, 음식, 화장실 용품이 몇 개나 필요한지 식구 수로 셉니다. 적은 내용은 이 휴대폰에만 저장돼요.</p>${homeForm()}<div class="foot"><button class="btn primary wide" data-do="start">시작하기</button></div>${isKakao ? installHint() : ""}`;
+  return `<div style="padding-top:24px" class="brand">미리<b>챙김</b><small>${APP_VER}</small></div><h2 style="margin-top:20px">우리 집에 맞게<br>수량을 계산할게요</h2><p class="lead">물, 음식, 화장실 용품이 몇 개나 필요한지 식구 수로 셉니다. 적은 내용은 이 휴대폰에만 저장돼요.</p>${homeForm()}<div class="foot"><button class="btn primary wide" data-do="start">시작하기</button></div>${isKakao ? installHint() : ""}`;
 }
 const newLots = () => all().flatMap(i => lotsOf(i.id).filter(l => l.exp && left(l.exp) >= 0).map(l => ({ i, l })));
 function sheetHome() {

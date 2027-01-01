@@ -5,4 +5,4 @@
 - `data.js` 물품·재난 상황·권장 수량·출처 (내용을 고칠 때는 이 파일만)
 - `scan.js` 카메라로 날짜 읽기(Tesseract.js, 폰 안에서 처리)
 - `app.js` 화면과 재고·기한·달력 알림(.ics), `style.css` 모양, `sw.js` 오프라인
-- 고칠 때마다 `sw.js`의 VERSION 숫자를 올립니다
+- 고칠 때마다 `sw.js`의 VERSION과 `app.js`의 APP_VER(제목 옆 표시)를 함께 올립니다

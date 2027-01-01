@@ -1,5 +1,5 @@
 "use strict";
-const KEY = "miri-data", APP_VER = "v1.0";
+const KEY = "miri-data", APP_VER = "v1.1";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -23,7 +23,7 @@ function clean(raw) {
       .map(l => ({ id: /^[a-z0-9]+$/.test(l.id) ? l.id : uid(), q: int(l.q, 1, 9999, 1), exp: isDate(l.exp) ? l.exp : null, place: PLACES.includes(l.place) ? l.place : "집", cal: l.cal ? 1 : 0 }));
     if (a.length) lots[id] = a;
   }
-  return { v: 1, setup: !!r.setup, home, lots, custom, bag: flags(r.bag), skip: flags(r.skip), lead: int(r.lead, 7, 90, 30), hideInstall: !!r.hideInstall };
+  return { v: 1, setup: !!r.setup, home, lots, custom, bag: flags(r.bag), skip: flags(r.skip), lead: int(r.lead, 7, 90, 30), level: int(r.level, 1, 3, 1), off: Object.fromEntries(SITS.filter(x => r.off?.[x.id]).map(x => [x.id, 1])), hideInstall: !!r.hideInstall };
 }
 let db;
 try { db = clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { db = clean(null); }
@@ -45,7 +45,13 @@ const dot = s => s.replace(/-/g, ". ");
 const all = () => [...ITEMS, ...db.custom.map(c => ({ ...c, exp: 1, mine: 1, need: () => c.n, basis: "직접 정한 수량", pick: "" }))];
 const item = id => all().find(i => i.id === id);
 const label = i => i.short || i.name;
-const need = i => db.skip[i.id] ? 0 : i.need(db.home);
+const need = (i, lv = db.level) => db.skip[i.id] || tier(i) > lv || offSit(i) ? 0 : i.need({ ...db.home, lv });
+const USED = {};      // 물품마다 어느 재난에 쓰이는지
+SITS.forEach(s => [...s.must, ...s.nice].forEach(([id]) => (USED[id] ||= []).push(s.id)));
+const offSit = i => tier(i) === 3 && !i.bag && !!USED[i.id] && USED[i.id].every(x => db.off[x]);   // 고르지 않은 재난에만 쓰는 물품
+const sits = () => SITS.filter(s => !db.off[s.id]);
+const kinds = (lv, s) => (s ? [...s.must, ...s.nice].map(([id]) => item(id)) : all()).filter(i => need(i, lv) > 0).length;   // s를 주면 그 재난의 물품만 센다
+const levelName = n => LEVELS[n - 1].name;
 const lotsOf = id => db.lots[id] || [];
 const dead = (i, l) => !i.check && l.exp && left(l.exp) < 0;       // 기한이 지난 것은 재고로 세지 않는다
 const have = i => lotsOf(i.id).reduce((s, l) => s + (dead(i, l) ? 0 : l.q), 0);
@@ -99,8 +105,10 @@ function installHint() {
   if (isIOS) return `<div class="install"><span>Safari <b>공유 버튼</b>에서 <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요. 기록도 더 안전하게 남아요.</span><button class="small" data-do="hideinstall">닫기</button></div>`;
   return "";
 }
-const topBar = () => `<div class="top"><div class="brand">미리<b>챙김</b></div><button class="gear" data-open="home">${db.home.p + db.home.baby}명 · ${db.home.d}일 준비 ${svg("gear")}</button></div>`;
+const topBar = () => `<div class="top"><div class="brand">미리<b>챙김</b></div><button class="gear" data-open="home">${db.home.p + db.home.baby}명 · ${db.home.d}일 · ${levelName(db.level)} ${svg("gear")}</button></div>`;
 
+const levelPick = s => `<div class="seg">${LEVELS.map(l => `<button data-level="${l.n}" aria-pressed="${db.level === l.n}">${l.name}<small>${kinds(l.n, s)}가지</small></button>`).join("")}</div><p class="small" style="margin:8px 0 0">${LEVELS[db.level - 1].line}</p>`;
+const sitPick = () => `<div class="chips">${SITS.map(s => `<button class="chip" data-off="${s.id}" aria-pressed="${!db.off[s.id]}">${s.name}</button>`).join("")}</div><p class="small" style="margin:8px 0 0">끄면 목록에서 빠지고, 그 재난에만 쓰는 물품도 나오지 않아요.</p>`;
 function sitRow(s) {
   const { n, m } = sitStat(s);
   return `<button class="row has-ic" data-open="sit:${s.id}">${svg(s.id, "ic")}<span><span class="t">${s.name}</span><span class="bar"><i style="width:${m ? n / m * 100 : 0}%"></i></span></span><span class="r">${n}<span class="small"> / ${m}</span></span></button>`;
@@ -111,8 +119,8 @@ function viewHome() {
   const d = days(), min = Math.min(d.water, d.food, d.toilet), goal = db.home.d, al = alerts();
   const weak = min >= goal ? "" : d.toilet === min ? "화장실" : d.water === min ? "물" : "먹을 것";
   const txt = min >= goal ? `목표한 ${goal}일을<br>버틸 수 있어요` : min === 0 ? `${weak}부터<br>준비해 볼까요` : `${weak}까지 채우면<br>더 오래 버텨요`;
-  const s = SITS.find(x => x.id === SEASON[new Date().getMonth()]), st = sitStat(s);
-  const others = SITS.filter(x => x !== s);
+  const on = sits(), s = on.find(x => x.id === SEASON[new Date().getMonth()]) || on[0], st = sitStat(s);
+  const others = on.filter(x => x !== s);
   return topBar() + installHint() + `
   <div class="hero"><div class="hero-num">${min > 99 ? "99+" : min}<small>일</small></div><div class="hero-txt">${txt}</div></div>
   <div class="terms">${[["물", d.water, "water"], ["먹을 것", d.food, "rice"], ["화장실", d.toilet, "toiletbag"]].map(([k, v, id]) => `<button class="term" data-open="item:${id}"><span class="d">${k}</span><span class="n ${v < goal ? "bad" : ""}">${v}일</span></button>`).join("")}</div>
@@ -120,47 +128,49 @@ function viewHome() {
   ${al.length ? `<div class="list">${al.slice(0, 5).map(alertRow).join("")}</div>${al.length > 5 ? `<button class="btn ghost wide" style="margin-top:10px" data-open="alerts">${al.length}개 모두 보기</button>` : ""}` : `<div class="card" style="margin-top:0">곧 기한이 끝나는 물품이 없어요.</div>`}</section>
   <div class="pick">${svg(s.id, "ic")}<div class="k">${new Date().getMonth() + 1}월에 살펴볼 상황</div><h2>${s.name}</h2><p>${s.line}</p>
   <div class="actions"><button class="btn primary" data-open="sit:${s.id}">준비물 보기 (${st.n}/${st.m})</button><button class="btn ghost" data-buy="${s.id}">부족한 것</button></div></div>
-  <section><div class="sec-h"><h3>다른 상황</h3><span>꼭 필요한 것 기준</span></div><div class="list">${others.map(sitRow).join("")}</div></section>`;
+  ${others.length ? `<section><div class="sec-h"><h3>다른 상황</h3><span>${levelName(db.level)} 기준</span></div><div class="list">${others.map(sitRow).join("")}</div></section>` : ""}`;
 }
 
 function viewSit() {
   const b = bagItems(), n = b.filter(i => db.bag[i.id]).length;
   return topBar() + `<h1 class="page-h">상황별 준비물</h1><p class="lead">상황을 누르면 무엇이 왜 필요한지 나와요.</p>
   <div class="pick" style="margin-top:18px">${svg("bag", "ic")}<div class="k">바로 메고 나갈 짐</div><h2>대피 가방</h2><p>현관 옆에 두는 사흘 치 가방이에요. ${b.length}가지 가운데 ${n}가지를 넣었어요.</p><div class="actions"><button class="btn primary" style="grid-column:1/-1" data-open="bag">가방 채우기</button></div></div>
-  <section><div class="list">${SITS.map(sitRow).join("")}</div></section>`;
+  <section><div class="list">${sits().map(sitRow).join("")}</div></section>
+  <section><div class="sec-h"><h3>준비할 재난 고르기</h3><span>${sits().length} / ${SITS.length}</span></div>${sitPick()}</section>`;
 }
-const bagItems = () => all().filter(i => i.bag && i.id !== "backpack" && need(i) > 0);
+const bagItems = () => all().filter(i => i.bag && i.id !== "backpack" && (need(i) > 0 || (BAG_ALWAYS.includes(i.id) && !db.skip[i.id])));
 
 function stockRow(i) {
   const h = have(i), n = need(i), e = lotsOf(i.id).filter(l => l.exp).sort(byExp)[0], d = e && left(e.exp);
-  const sub = db.skip[i.id] ? "우리 집은 필요 없음" : e ? `<span class="${tone(d)}">${i.check ? "점검일 " : ""}${dot(e.exp)} · ${expText(i, d)}</span>` : h ? "날짜 없음" : "아직 없어요";
+  const sub = db.skip[i.id] ? "우리 집은 필요 없음" : e ? `<span class="${tone(d)}">${i.check ? "점검일 " : ""}${dot(e.exp)} · ${expText(i, d)}</span>` : h ? "날짜 없음" : need(i) ? "아직 없어요" : tier(i) > db.level ? `${levelName(tier(i))} 단계 물품` : "우리 집 설정에서는 빠짐";
   return `<div class="row ${h || lotsOf(i.id).length ? "" : "off"}"><button class="open" data-open="item:${i.id}"><span class="t">${esc(label(i))}</span><span class="s">${sub}</span></button>
   <div class="step"><button class="rnd" data-minus="${i.id}" aria-label="${esc(i.name)} 하나 쓰기" ${lotsOf(i.id).length ? "" : "disabled"}><span>${svg("minus")}</span></button><b class="${n && h >= n ? "good" : ""}">${h}<small>${n ? `/ ${n}${esc(i.unit)}` : esc(i.unit)}</small></b><button class="rnd" data-plus="${i.id}" aria-label="${esc(i.name)} 더하기"><span>${svg("plus")}</span></button></div></div>`;
 }
 function viewStock() {
-  const show = all().filter(i => ui.cat === "all" || (ui.cat === "have" ? lotsOf(i.id).length : i.cat === ui.cat)).filter(i => ui.cat !== "all" || need(i) > 0 || lotsOf(i.id).length || db.skip[i.id] || i.mine);
+  const own = i => need(i) > 0 || lotsOf(i.id).length || i.mine, inCat = i => ui.cat === "all" || (ui.cat === "have" ? lotsOf(i.id).length : i.cat === ui.cat);
+  const list = all().filter(inCat), rest = list.filter(i => !own(i)).length, show = list.filter(i => ui.more || own(i));
   const chip = (id, n) => `<button class="chip" data-cat="${id}" aria-pressed="${ui.cat === id}">${n}</button>`;
   return topBar() + `<h1 class="page-h">집에 있는 것</h1><p class="lead">더하기를 누르면 수량과 기한을 적어요. 빼기를 누르면 기한이 빠른 것부터 줄어요.</p>
+  <div style="margin-top:16px">${levelPick()}</div>
   <div class="chips scroll">${chip("all", "전체")}${chip("have", "있는 것만")}${CATS.map(c => chip(c.id, c.name)).join("")}</div>
-  ${CATS.map(c => { const a = show.filter(i => i.cat === c.id); return a.length ? `<section><div class="sec-h"><h3>${c.name}</h3><span>${a.filter(ready).length} / ${a.filter(i => need(i) > 0).length} 준비</span></div><div class="list">${a.map(stockRow).join("")}</div></section>` : ""; }).join("") || `<div class="empty">아직 넣은 물품이 없어요. 전체를 눌러 집에 있는 것부터 더해 보세요.</div>`}
-  <div class="foot"><button class="btn ghost wide" data-open="custom">목록에 없는 물품 추가</button></div>`;
+  ${CATS.map(c => { const a = show.filter(i => i.cat === c.id); return a.length ? `<section><div class="sec-h"><h3>${c.name}</h3><span>${a.filter(ready).length} / ${a.filter(i => need(i) > 0).length} 준비</span></div><div class="list">${a.map(stockRow).join("")}</div></section>` : ""; }).join("") || `<div class="empty">${ui.cat === "have" ? "아직 넣은 물품이 없어요. 전체를 눌러 집에 있는 것부터 더해 보세요." : "이 단계에서는 챙길 것이 없어요."}</div>`}
+  <div class="foot">${rest || ui.more ? `<button class="btn ghost wide" data-do="more">${ui.more ? "이 단계 물품만 보기" : `빠진 물품 ${rest}가지도 보기`}</button>` : ""}<button class="btn ghost wide" data-open="custom">목록에 없는 물품 추가</button></div>`;
 }
 
 function buyList() {
-  const s = SITS.find(x => x.id === ui.sit);
-  const src = s ? [...s.must, ...s.nice].map(([id]) => item(id)) : all(), must = i => s ? s.must.some(([id]) => id === i.id) : i.core || i.mine;
-  const a = src.filter(i => short(i) > 0);
-  return { must: a.filter(must), nice: a.filter(i => !must(i)), name: s ? s.name : "전체" };
+  const s = sits().find(x => x.id === ui.sit); if (!s) ui.sit = "all";
+  const a = (s ? [...s.must, ...s.nice].map(([id]) => item(id)) : all()).filter(i => short(i) > 0);
+  return { name: s ? s.name : "전체", n: a.length, groups: LEVELS.map(l => [["필수", "기본", "꼼꼼히"][l.n - 1], a.filter(i => tier(i) === l.n)]).filter(g => g[1].length) };
 }
 const buyRow = i => `<div class="row"><button class="open" data-open="item:${i.id}"><span class="t">${esc(label(i))}</span><span class="s">${i.pick ? i.pick.split(/(?<=[.요다])\s/)[0] : "직접 추가한 물품"}</span></button><span style="display:flex;align-items:center;gap:10px"><span class="r">${short(i)}${esc(i.unit)}</span><button class="btn ghost" style="padding-inline:12px" data-plus="${i.id}">샀어요</button></span></div>`;
 function viewBuy() {
-  const b = buyList(), n = b.must.length + b.nice.length;
+  const b = buyList(), n = b.n;
   const chip = (id, t) => `<button class="chip" data-sitf="${id}" aria-pressed="${ui.sit === id}">${t}</button>`;
   return topBar() + `<h1 class="page-h">살 것</h1><p class="lead">모자란 만큼만 나와요. 이름을 누르면 고르는 방법을 볼 수 있어요.</p>
-  <div class="chips scroll">${chip("all", "전체")}${SITS.map(s => chip(s.id, s.name)).join("")}</div>
-  ${n ? "" : `<div class="empty">모두 갖췄어요. 이제 기한만 챙기면 됩니다.</div>`}
-  ${b.must.length ? `<section><div class="sec-h"><h3>먼저 살 것</h3><span>${b.must.length}가지</span></div><div class="list">${b.must.map(buyRow).join("")}</div></section>` : ""}
-  ${b.nice.length ? `<section><div class="sec-h"><h3>있으면 좋은 것</h3><span>${b.nice.length}가지</span></div><div class="list">${b.nice.map(buyRow).join("")}</div></section>` : ""}
+  <div style="margin-top:16px">${levelPick(sits().find(s => s.id === ui.sit))}</div>
+  <div class="chips scroll">${chip("all", "전체")}${sits().map(s => chip(s.id, s.name)).join("")}</div>
+  ${n ? "" : `<div class="empty">${db.level < 3 ? `${levelName(db.level)} 단계를 모두 갖췄어요. 여유가 되면 위에서 ‘${levelName(db.level + 1)}’을 눌러 보세요.` : "모두 갖췄어요. 이제 기한만 챙기면 됩니다."}</div>`}
+  ${b.groups.map(([g, x]) => `<section><div class="sec-h"><h3>${g}</h3><span>${x.length}가지</span></div><div class="list">${x.map(buyRow).join("")}</div></section>`).join("")}
   ${n ? `<div class="foot"><button class="btn primary wide" data-do="sharebuy">목록 보내기</button></div>` : ""}`;
 }
 
@@ -172,8 +182,8 @@ function sheetSit(id) {
   const rows = a => a.map(([iid, why]) => [item(iid), why]).filter(([i]) => need(i) > 0).map(([i, why]) => `<button class="row has-ic" data-open="item:${i.id}">${tick(ready(i))}<span><span class="t">${label(i)}</span><span class="s">${why}</span></span><span class="r ${ready(i) ? "good" : ""}">${have(i)}<span class="small"> / ${need(i)}${i.unit}</span></span></button>`).join("");
   const a = sitStat(s), b = sitStat(s, "nice");
   return bar("상황별 준비물") + `<h2>${s.name}</h2><p class="lead" style="font-size:15px">${s.line}</p>
-  <section><div class="sec-h"><h3>꼭 필요한 것</h3><span>${a.n} / ${a.m} 준비</span></div><div class="list">${rows(s.must)}</div></section>
-  <section><div class="sec-h"><h3>있으면 좋은 것</h3><span>${b.n} / ${b.m} 준비</span></div><div class="list">${rows(s.nice)}</div></section>
+  <div style="margin-top:18px">${levelPick(s)}</div>
+  ${[["꼭 필요한 것", a, s.must], ["있으면 좋은 것", b, s.nice]].map(([t, c, l]) => c.m ? `<section><div class="sec-h"><h3>${t}</h3><span>${c.n} / ${c.m} 준비</span></div><div class="list">${rows(l)}</div></section>` : "").join("")}
   <div class="foot"><button class="btn primary wide" data-buy="${s.id}">부족한 것만 보기</button></div>
   <section><div class="sec-h"><h3>이렇게 하세요</h3></div><ol class="steps">${s.todo.map(t => `<li>${t}</li>`).join("")}</ol><div class="card"><p>${s.note}</p></div>
   <div class="calls">${s.calls.map(([n, t]) => `<a class="btn ghost" href="tel:${n}">${t}</a>`).join("")}</div></section>`;
@@ -184,7 +194,7 @@ function sheetItem(id) {
   const L = [...lotsOf(id)].sort(byExp), n = need(i), used = SITS.map(s => [s, [...s.must, ...s.nice].find(x => x[0] === id)]).filter(x => x[1]);
   return bar(CATS.find(c => c.id === i.cat).name) + `<h2>${esc(i.name)}</h2>
   <div class="facts"><div class="fact"><span class="k">있는 것</span><span class="v">${have(i)}${esc(i.unit)}</span></div><div class="fact"><span class="k">필요한 것</span><span class="v">${n}${esc(i.unit)}</span></div><div class="fact"><span class="k">더 살 것</span><span class="v ${short(i) ? "bad" : "good"}">${short(i) ? short(i) + esc(i.unit) : "없음"}</span></div></div>
-  <p class="small" style="margin:8px 0 0">${n ? "필요한 수량: " + esc(i.basis) : db.skip[id] ? "필요 없음으로 표시했어요." : "지금 우리 집 설정에서는 필요하지 않아요."}</p>
+  <p class="small" style="margin:8px 0 0">${n ? "필요한 수량: " + esc(i.basis) : db.skip[id] ? "필요 없음으로 표시했어요." : tier(i) > db.level ? `‘${levelName(tier(i))}’ 단계부터 챙기는 물품이에요.` : "지금 우리 집 설정에서는 필요하지 않아요."}</p>
   <section><div class="sec-h"><h3>${i.check ? "보관과 점검" : "보관과 기한"}</h3></div>
   ${L.length ? `<div class="list">${L.map(l => { const d = l.exp && left(l.exp); return `<div class="row"><button class="open" data-open="lot:${id}:${l.id}"><span class="t">${l.q}${esc(i.unit)} · ${l.place}</span><span class="s">${l.exp ? (i.check ? "다음 점검일 " : "") + dot(l.exp) : "날짜 없음"} · 눌러서 고치기</span></button>${l.exp && i.check && d <= db.lead ? `<button class="btn ghost" data-checked="${id}:${l.id}">점검했어요</button>` : l.exp ? `<span class="badge ${tone(d)}">${expText(i, d)}</span>` : ""}</div>`; }).join("")}</div>` : `<div class="card" style="margin-top:0">아직 넣은 것이 없어요.</div>`}
   <div class="foot" style="margin-top:12px"><button class="btn primary wide" data-open="lot:${id}">수량과 기한 넣기</button></div></section>
@@ -217,7 +227,8 @@ const bagNote = { cracker: "한 사람 아홉 끼까지, 들 수 있는 만큼",
 const HOME_ROWS = [["p", "사람 수", "아기를 뺀 식구"], ["baby", "아기", "분유와 기저귀를 쓰는 아기"], ["fem", "생리용품 쓰는 사람", ""], ["pet", "반려동물", ""], ["med", "매일 먹는 약", "처방약을 먹는 식구가 있음"], ["car", "자동차", "스노체인 같은 차량 용품"]];
 function homeForm() {
   return `<div class="list" style="margin-top:18px">${HOME_ROWS.map(([k, n, s]) => `<div class="set"><span>${n}${s ? `<span class="s">${s}</span>` : ""}</span>${LIMIT[k][1] === 1 ? `<div class="chips"><button class="chip" data-home="${k}:0" aria-pressed="${!db.home[k]}">없음</button><button class="chip" data-home="${k}:1" aria-pressed="${!!db.home[k]}">있음</button></div>` : `<div class="step"><button class="rnd" data-home="${k}:${db.home[k] - 1}" aria-label="${n} 줄이기" ${db.home[k] <= LIMIT[k][0] ? "disabled" : ""}><span>${svg("minus")}</span></button><b>${db.home[k]}</b><button class="rnd" data-home="${k}:${db.home[k] + 1}" aria-label="${n} 늘리기" ${db.home[k] >= LIMIT[k][1] ? "disabled" : ""}><span>${svg("plus")}</span></button></div>`}</div>`).join("")}</div>
-  <div class="field"><span class="lb">며칠 치를 준비할까요</span><div class="chips">${[3, 7, 14, 30].map(d => `<button class="chip" data-home="d:${d}" aria-pressed="${db.home.d === d}">${d}일</button>`).join("")}</div><p class="small" style="margin:8px 0 0">기상청은 최소 3일, 일본은 화장실을 7일, 구청 비상대비 안내는 식량을 30일 치 권해요. 3일부터 채우고 늘려 가세요.</p></div>`;
+  <div class="field"><span class="lb">며칠 치를 준비할까요</span><div class="chips">${[3, 7, 14, 30].map(d => `<button class="chip" data-home="d:${d}" aria-pressed="${db.home.d === d}">${d}일</button>`).join("")}</div><p class="small" style="margin:8px 0 0">기상청은 최소 3일, 일본은 화장실을 7일, 구청 비상대비 안내는 식량을 30일 치 권해요. 3일부터 채우고 늘려 가세요.</p></div>
+  <div class="field"><span class="lb">어디까지 챙길까요</span>${levelPick()}</div>`;
 }
 function sheetWelcome() {
   return `<div style="padding-top:24px" class="brand">미리<b>챙김</b></div><h2 style="margin-top:20px">우리 집에 맞게<br>수량을 계산할게요</h2><p class="lead">물, 음식, 화장실 용품이 몇 개나 필요한지 식구 수로 셉니다. 적은 내용은 이 휴대폰에만 저장돼요.</p>${homeForm()}<div class="foot"><button class="btn primary wide" data-do="start">시작하기</button></div>${isKakao ? installHint() : ""}`;
@@ -226,6 +237,7 @@ const newLots = () => all().flatMap(i => lotsOf(i.id).filter(l => l.exp && left(
 function sheetHome() {
   const L = newLots(), n = L.filter(x => !x.l.cal).length;
   return bar("설정") + `<h2>우리 집 설정</h2>${homeForm()}
+  <div class="field"><span class="lb">준비할 재난</span>${sitPick()}</div>
   <section><div class="sec-h"><h3>기한 알림</h3></div><p style="margin:0">앱을 열면 기한이 다가온 물품이 첫 화면에 나와요. 앱을 열지 않아도 알림을 받으려면 휴대폰 달력에 넣어 두세요. ${db.lead}일 전과 마지막 날 아침 9시에 울립니다.</p>
   <div class="field"><span class="lb">언제부터 알릴까요</span><div class="chips">${[7, 14, 30, 60, 90].map(d => `<button class="chip" data-lead="${d}" aria-pressed="${db.lead === d}">${d}일 전</button>`).join("")}</div></div>
   <div class="foot" style="margin-top:14px"><button class="btn primary wide" data-do="cal" ${n ? "" : "disabled"}>${n ? `새 알림 ${n}개 달력에 넣기` : L.length ? "모두 달력에 넣었어요" : "기한을 넣은 물품이 없어요"}</button>${L.length && n < L.length ? `<button class="btn ghost wide" data-do="calall">전체 ${L.length}개 다시 넣기</button>` : ""}</div>
@@ -300,7 +312,7 @@ async function toCalendar(every) {
 }
 async function shareBuy() {
   const b = buyList(), line = i => `- ${label(i)} ${short(i)}${i.unit}`;
-  const txt = [`[미리챙김] ${b.name} 준비물 살 것`, b.must.length && "\n먼저 살 것\n" + b.must.map(line).join("\n"), b.nice.length && "\n있으면 좋은 것\n" + b.nice.map(line).join("\n")].filter(Boolean).join("\n");
+  const txt = [`[미리챙김] ${b.name} 준비물 살 것`, ...b.groups.map(([g, x]) => `\n${g}\n` + x.map(line).join("\n"))].join("\n");
   if (navigator.share && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(txt); toast("목록을 복사했어요"); } catch (e) { toast("복사하지 못했어요"); }
 }
@@ -317,6 +329,7 @@ const ACT = {
   install: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
   hideinstall: () => { db.hideInstall = true; save(); render(); },
   start: () => { db.setup = true; save(); ui.stack = []; ui.tab = "stock"; history.replaceState({ tab: "home", stack: [] }, ""); history.pushState(mark(), ""); render(); scrollTo(0, 0); toast("집에 있는 것부터 더하기를 눌러 주세요"); },
+  more: () => { ui.more = !ui.more; draw(); },
   sharebuy: shareBuy, cal: () => toCalendar(false), calall: () => toCalendar(true),
   export: () => sendFile(`미리챙김_기록_${ymd(new Date())}.json`, JSON.stringify(db), "application/json"),
   import: () => $("file").click(),
@@ -335,6 +348,8 @@ document.addEventListener("click", e => {
   if (d.minus) { const a = [...lotsOf(d.minus)].sort(byExp); if (--a[0].q <= 0) a.shift(); setLots(d.minus, a); save(); return draw(); }
   if (d.bag) { db.bag[d.bag] ? delete db.bag[d.bag] : db.bag[d.bag] = 1; save(); return draw(); }
   if (d.skip) { db.skip[d.skip] ? delete db.skip[d.skip] : db.skip[d.skip] = 1; save(); return draw(); }
+  if (d.level) { db.level = +d.level; save(); return draw(); }
+  if (d.off) { if (!db.off[d.off] && sits().length === 1) return toast("재난을 하나는 남겨 주세요"); db.off[d.off] ? delete db.off[d.off] : db.off[d.off] = 1; save(); return draw(); }
   if (d.lead) { db.lead = +d.lead; save(); return draw(); }
   if (d.home) { const [k, v] = d.home.split(":"); db.home[k] = int(v, ...LIMIT[k], db.home[k]); save(); return draw(); }
   if (d.checked) { const [id, lid] = d.checked.split(":"), l = lotsOf(id).find(x => x.id === lid); l.exp = addMonths(item(id).check); l.cal = 0; save(); draw(); return toast(`다음 점검일은 ${dot(l.exp)}이에요`); }

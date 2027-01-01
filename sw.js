@@ -1,5 +1,5 @@
 // 앱 파일을 저장해 인터넷 없이도 열리게 한다. 같은 주소의 다른 앱 저장본은 건드리지 않는다.
-const VERSION = 'miri-v1';
+const VERSION = 'miri-v2';
 const CORE = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const isFont = u => u.host === 'fonts.googleapis.com' || u.host === 'fonts.gstatic.com';
 

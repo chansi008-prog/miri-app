@@ -1,5 +1,5 @@
 // 물품과 재난 상황 자료. 물품을 더하거나 문구를 고칠 때는 이 파일만 고치면 된다.
-// h = { p: 사람 수(아기 빼고), baby, fem: 생리용품 쓰는 사람, pet, med: 매일 먹는 약, car, d: 준비할 날 수 }
+// h = { p: 사람 수(아기 빼고), baby, fem: 생리용품 쓰는 사람, pet, med: 매일 먹는 약, car, d: 준비할 날 수, lv: 단계 }
 
 const CATS = [
   { id: "food", name: "물·먹을 것" },
@@ -12,51 +12,65 @@ const CATS = [
   { id: "care", name: "아기·반려동물" },
 ];
 
+// 준비 단계. TIER에 없는 물품은 모두 3단계(꼼꼼히)
+const LEVELS = [
+  { n: 1, name: "필수만", line: "이것만은 꼭. 여기부터 시작하세요." },
+  { n: 2, name: "기본", line: "며칠을 덜 불편하게 지내는 정도예요." },
+  { n: 3, name: "꼼꼼히", line: "고른 재난마다 쓰는 물품까지 모두 나와요." },
+];
+const TIER = {
+  water: 1, rice: 1, cracker: 1, toiletbag: 1, tissue: 1, wet: 1, pad: 1, aid: 1, rx: 1, light: 1, battery: 1, radio: 1, power: 1, ext: 1, formula: 1, diaper: 1, petfood: 1,
+  waterS: 2, noodle: 2, can: 2, burner: 2, butane: 2, jug: 2, bags: 2, pain: 2, mask: 2, whistle: 2, blanket: 2, glove: 2, backpack: 2, cash: 2, paper: 2, petgear: 2,
+};
+const tier = i => i.mine ? 1 : TIER[i.id] || 3;
+// 단계가 낮아도 대피 가방에는 늘 들어가는 것
+const BAG_ALWAYS = ["waterS", "cash", "paper"];
+
 const up = Math.ceil;
 // need: 권장 수량 / basis: 그 수량이 어디서 왔는지 / pick: 고를 때 볼 점
-// exp: 유통기한이 있는 물품 / check: 기한 대신 몇 달마다 점검할지 / core: 가장 먼저 챙길 것 / bag: 대피 가방에 넣을 것
+// exp: 유통기한이 있는 물품 / check: 기한 대신 몇 달마다 점검할지 / bag: 대피 가방에 넣을 것
 const ITEMS = [
   // 물·먹을 것
-  { id: "water", name: "생수 2L", cat: "food", unit: "병", exp: 1, core: 1, need: h => up((h.p + h.baby) * h.d * 3 / 2),
+  { id: "water", name: "생수 2L", cat: "food", unit: "병", exp: 1, need: h => up((h.p + h.baby) * h.d * 3 / 2),
     basis: "한 사람이 하루 3L (일본 지자체 비축 기준, 미국 연방재난관리청은 약 3.8L)",
     pick: "2L 6개 묶음이 쌓아 두기 좋아요. 햇빛이 안 드는 서늘한 곳에 두고, 오래된 것부터 마시고 채우세요." },
   { id: "waterS", name: "생수 500mL", cat: "food", unit: "병", exp: 1, bag: 1, need: h => h.p * 3,
     basis: "가방에 넣는 양으로 한 사람 3병 (앱에서 정한 값)", pick: "대피 가방용이에요. 무거우니 한 사람이 들 수 있을 만큼만 넣으세요." },
-  { id: "rice", name: "즉석밥", cat: "food", unit: "개", exp: 1, core: 1, need: h => h.p * h.d,
-    basis: "하루 세 끼 가운데 한 끼 (앱에서 나눈 값)", pick: "데우지 못할 때를 생각해 물만 부어도 되는 건조밥(알파미)을 섞어 두면 좋아요." },
+  { id: "rice", name: "즉석밥", cat: "food", unit: "개", exp: 1, need: h => h.p * h.d * (h.lv === 1 ? 2 : 1),
+    basis: "하루 세 끼를 즉석밥, 라면, 크래커로 나눈 값. 필수만 볼 때는 라면 몫을 즉석밥에 더해요", pick: "데우지 못할 때를 생각해 물만 부어도 되는 건조밥(알파미)을 섞어 두면 좋아요." },
   { id: "noodle", name: "라면·컵라면", cat: "food", unit: "개", exp: 1, need: h => h.p * h.d,
-    basis: "하루 세 끼 가운데 한 끼 (앱에서 나눈 값)", pick: "기한이 짧은 편이라 평소에 먹으면서 채우는 방식이 맞아요. 단수 때는 물이 적게 드는 컵라면이 편해요." },
-  { id: "cracker", name: "크래커·에너지바", cat: "food", unit: "끼", exp: 1, core: 1, bag: 1, need: h => h.p * h.d,
-    basis: "하루 세 끼 가운데 한 끼 (앱에서 나눈 값)", pick: "불도 물도 없이 바로 먹는 것. 덜 짜고 목이 덜 마르는 제품으로 고르세요." },
-  { id: "can", name: "통조림 (참치·햄·과일)", cat: "food", unit: "개", exp: 1, core: 1, bag: 1, need: h => h.p * h.d,
+    basis: "하루 세 끼를 즉석밥, 라면, 크래커로 나눈 값. 필수만 볼 때는 라면 몫을 즉석밥에 더해요", pick: "기한이 짧은 편이라 평소에 먹으면서 채우는 방식이 맞아요. 단수 때는 물이 적게 드는 컵라면이 편해요." },
+  { id: "cracker", name: "크래커·에너지바", cat: "food", unit: "끼", exp: 1, bag: 1, need: h => h.p * h.d,
+    basis: "하루 세 끼를 즉석밥, 라면, 크래커로 나눈 값. 필수만 볼 때는 라면 몫을 즉석밥에 더해요", pick: "불도 물도 없이 바로 먹는 것. 덜 짜고 목이 덜 마르는 제품으로 고르세요." },
+  { id: "can", name: "통조림 (참치·햄·과일)", cat: "food", unit: "개", exp: 1, bag: 1, need: h => h.p * h.d,
     basis: "한 사람이 하루 1개 (앱에서 정한 값)", pick: "따개가 달린 원터치 캔으로. 단백질 캔과 과일 캔을 섞으면 좋아요." },
   { id: "sweet", name: "사탕·초콜릿", cat: "food", unit: "봉", exp: 1, bag: 1, need: h => up(h.p / 2),
     basis: "두 사람에 1봉 (앱에서 정한 값)", pick: "여름에 녹지 않는 사탕이나 양갱이 가방에 넣기 좋아요." },
   { id: "salt", name: "이온음료 가루", cat: "food", unit: "포", exp: 1, need: h => h.p * h.d,
     basis: "한 사람이 하루 1포 (앱에서 정한 값)", pick: "물에 타는 가루형이 가볍고 오래가요. 더위나 설사로 수분이 빠질 때 씁니다." },
-  { id: "burner", name: "휴대용 가스버너", cat: "food", unit: "대", check: 12, core: 1, need: () => 1,
+  { id: "burner", name: "휴대용 가스버너", cat: "food", unit: "대", check: 12, need: () => 1,
     basis: "집에 1대", pick: "과열되면 가스를 끊는 안전장치가 있는 것으로. 버너보다 큰 불판은 가스통을 달구니 쓰지 마세요." },
-  { id: "butane", name: "부탄가스", cat: "food", unit: "개", check: 12, core: 1, need: h => Math.min(15, up(h.p * h.d * 6 / 7)),
+  { id: "butane", name: "부탄가스", cat: "food", unit: "개", check: 12, need: h => Math.min(15, up(h.p * h.d * 6 / 7)),
     basis: "한 사람이 일주일에 6개쯤, 최대 15개까지 (구청 안내는 15개 이상)", pick: "파열방지 기능이 있는 캔으로. 녹이 슬었거나 찌그러진 것은 바꾸고, 불과 햇빛에서 멀리 두세요." },
   { id: "dish", name: "일회용 그릇·수저·랩", cat: "food", unit: "묶음", need: h => up(h.p * h.d / 12),
     basis: "12끼니에 1묶음 (앱에서 정한 값)", pick: "그릇에 랩을 씌워 쓰면 설거지 물을 아낄 수 있어요." },
-  { id: "jug", name: "접이식 물통", cat: "food", unit: "개", core: 1, bag: 1, need: h => h.p > 2 ? 2 : 1,
+  { id: "jug", name: "접이식 물통", cat: "food", unit: "개", bag: 1, need: h => h.p > 2 ? 2 : 1,
     basis: "집에 1~2개", pick: "급수차에서 물을 받을 때 씁니다. 10L 안팎이 들고 오기 알맞고, 꼭지가 달리면 손 씻기 편해요." },
 
   // 화장실·위생
-  { id: "toiletbag", name: "휴대용 화장실 (변기봉투·응고제)", short: "휴대용 화장실", cat: "toilet", unit: "회분", exp: 1, core: 1, bag: 1, need: h => h.p * h.d * 5,
+  { id: "toiletbag", name: "휴대용 화장실 (변기봉투·응고제)", short: "휴대용 화장실", cat: "toilet", unit: "회분", exp: 1, bag: 1, need: h => h.p * h.d * 5,
     basis: "한 사람이 하루 5회 (일본 내각부 방재 자료)", pick: "변기에 씌우는 봉투와 굳히는 가루가 함께 든 것. 냄새를 막는 봉투가 따로 있으면 훨씬 낫습니다." },
-  { id: "tissue", name: "두루마리 화장지", cat: "toilet", unit: "롤", core: 1, bag: 1, need: h => up(h.p * h.d / 7),
+  { id: "tissue", name: "두루마리 화장지", cat: "toilet", unit: "롤", bag: 1, need: h => up(h.p * h.d / 7),
     basis: "한 사람이 일주일에 1롤쯤 (앱에서 정한 값)", pick: "젖지 않게 비닐에 싸 두세요. 가방에는 심을 빼고 눌러 넣으면 부피가 줄어요." },
-  { id: "wet", name: "물티슈", cat: "toilet", unit: "팩", exp: 1, core: 1, bag: 1, need: h => up(h.p * h.d / 7) + h.baby * up(h.d / 2),
+  { id: "wet", name: "물티슈", cat: "toilet", unit: "팩", exp: 1, bag: 1, need: h => up(h.p * h.d / 7) + h.baby * up(h.d / 2),
     basis: "한 사람이 일주일에 1팩, 아기는 이틀에 1팩 (앱에서 정한 값)", pick: "뚜껑이 달린 것이 덜 말라요. 몸 닦는 큰 물티슈도 한두 팩 있으면 씻지 못할 때 요긴합니다." },
-  { id: "pad", name: "생리대", cat: "toilet", unit: "개", exp: 1, core: 1, bag: 1, need: h => h.fem * 30,
+  { id: "pad", name: "생리대", cat: "toilet", unit: "개", exp: 1, bag: 1, need: h => h.fem * 30,
     basis: "한 사람 한 주기에 30개쯤 (앱에서 정한 값)", pick: "평소 쓰는 제품으로 한 주기만큼. 밤용도 섞어 두세요." },
   { id: "gel", name: "손소독제", cat: "toilet", unit: "개", exp: 1, bag: 1, need: h => up(h.p / 2),
     basis: "두 사람에 1개 (앱에서 정한 값)", pick: "에탄올이 든 의약외품으로. 불 가까이에서는 쓰지 마세요." },
   { id: "tooth", name: "칫솔·치약·물 없이 쓰는 샴푸", short: "칫솔·치약·샴푸", cat: "toilet", unit: "세트", exp: 1, bag: 1, need: h => h.p,
     basis: "한 사람 1세트", pick: "물이 없으면 구강청결 티슈가 편해요. 여행용 작은 것으로 가방에." },
-  { id: "bags", name: "큰 비닐봉투", cat: "toilet", unit: "묶음", core: 1, bag: 1, need: () => 1,
+  { id: "bags", name: "큰 비닐봉투", cat: "toilet", unit: "묶음", bag: 1, need: () => 1,
     basis: "집에 1묶음", pick: "45L 이상 두꺼운 것. 쓰레기, 비옷, 물 나르기, 임시 변기까지 쓸 데가 많아요." },
   { id: "soap", name: "비누·세제", cat: "toilet", unit: "개", need: () => 2,
     basis: "집에 2개", pick: "화학물질이 묻었을 때 씻는 용도도 됩니다. 이때 표백제는 쓰지 않아요." },
@@ -64,45 +78,45 @@ const ITEMS = [
     basis: "집에 1통", pick: "침수 뒤 청소나 감염병 소독에. 다른 세제와 섞으면 독한 가스가 나오니 꼭 따로 쓰고 환기하세요." },
 
   // 약·응급처치
-  { id: "aid", name: "구급함 (붕대·거즈·반창고·소독약)", short: "구급함", cat: "med", unit: "개", exp: 1, core: 1, bag: 1, need: () => 1,
+  { id: "aid", name: "구급함 (붕대·거즈·반창고·소독약)", short: "구급함", cat: "med", unit: "개", exp: 1, bag: 1, need: () => 1,
     basis: "집에 1개", pick: "가위, 핀셋, 삼각건, 화상 연고까지 든 것. 안에 든 것 가운데 가장 빠른 기한을 적어 두세요." },
-  { id: "pain", name: "해열진통제", cat: "med", unit: "갑", exp: 1, core: 1, bag: 1, need: h => up(h.p / 2),
+  { id: "pain", name: "해열진통제", cat: "med", unit: "갑", exp: 1, bag: 1, need: h => up(h.p / 2),
     basis: "두 사람에 1갑 (앱에서 정한 값)", pick: "어린이가 있으면 나이에 맞는 약을 따로 두세요. 고르기 어려우면 약사에게 물어보세요." },
   { id: "stomach", name: "소화제·지사제", cat: "med", unit: "갑", exp: 1, need: () => 2,
     basis: "하나씩 2갑", pick: "대피 생활에서는 배탈이 흔해요. 한 갑씩이면 충분합니다." },
-  { id: "rx", name: "매일 먹는 약", cat: "med", unit: "일분", exp: 1, core: 1, bag: 1, need: h => h.med ? Math.max(7, h.d) : 0,
+  { id: "rx", name: "매일 먹는 약", cat: "med", unit: "일분", exp: 1, bag: 1, need: h => h.med ? Math.max(7, h.d) : 0,
     basis: "적어도 일주일분", pick: "처방전 사본이나 약 봉투 사진을 함께 두세요. 여유분은 진료받을 때 의사와 상의하세요." },
-  { id: "mask", name: "KF94 마스크", cat: "med", unit: "장", exp: 1, core: 1, bag: 1, need: h => h.p * h.d,
+  { id: "mask", name: "KF94 마스크", cat: "med", unit: "장", exp: 1, bag: 1, need: h => h.p * h.d,
     basis: "한 사람이 하루 1장", pick: "먼지, 재, 감염을 막는 용도예요. 불이 났을 때의 유독가스는 막지 못합니다." },
   { id: "test", name: "체온계", cat: "med", unit: "개", check: 12, need: () => 1,
     basis: "집에 1개", pick: "건전지가 들어가면 여분도 함께 두세요." },
 
   // 불·전기·통신
-  { id: "light", name: "손전등·헤드랜턴", cat: "power", unit: "개", check: 6, core: 1, bag: 1, need: h => h.p,
+  { id: "light", name: "손전등·헤드랜턴", cat: "power", unit: "개", check: 6, bag: 1, need: h => h.p,
     basis: "한 사람 1개", pick: "두 손이 자유로운 헤드랜턴을 하나는 꼭. 집에 있는 건전지와 크기가 맞는지 보세요." },
   { id: "lantern", name: "거실용 LED 랜턴", cat: "power", unit: "개", check: 6, need: () => 1,
     basis: "집에 1개", pick: "정전 때 촛불 대신 씁니다. 충전식보다 건전지식이 오래 두기 좋아요." },
-  { id: "radio", name: "휴대용 라디오", cat: "power", unit: "대", check: 6, core: 1, bag: 1, need: () => 1,
+  { id: "radio", name: "휴대용 라디오", cat: "power", unit: "대", check: 6, bag: 1, need: () => 1,
     basis: "집에 1대", pick: "건전지와 손잡이 충전이 함께 되는 것. 통신이 끊겨도 재난방송을 들을 수 있어요." },
-  { id: "battery", name: "건전지", cat: "power", unit: "개", exp: 1, core: 1, bag: 1, need: h => 8 + h.p * 4,
+  { id: "battery", name: "건전지", cat: "power", unit: "개", exp: 1, bag: 1, need: h => 8 + h.p * 4,
     basis: "한 사람 4개에 집 몫 8개 (앱에서 정한 값)", pick: "손전등과 라디오에 맞는 크기로. 기기에서 빼서 따로 두면 새는 일을 막습니다." },
-  { id: "power", name: "보조배터리·케이블", cat: "power", unit: "개", check: 3, core: 1, bag: 1, need: h => up(h.p / 2),
+  { id: "power", name: "보조배터리·케이블", cat: "power", unit: "개", check: 3, bag: 1, need: h => up(h.p / 2),
     basis: "두 사람에 1개 (앱에서 정한 값)", pick: "KC 인증을 받은 10,000mAh 이상. 석 달마다 다시 충전하고, 부풀었으면 바로 버리세요." },
   { id: "fire", name: "라이터·방수 성냥", cat: "power", unit: "개", bag: 1, need: () => 2,
     basis: "집에 2개", pick: "가스 냄새가 나면 절대 켜지 마세요." },
-  { id: "whistle", name: "호루라기", cat: "power", unit: "개", core: 1, bag: 1, need: h => h.p,
+  { id: "whistle", name: "호루라기", cat: "power", unit: "개", bag: 1, need: h => h.p,
     basis: "한 사람 1개", pick: "갇혔을 때 목소리보다 멀리 갑니다. 가방 끈에 달아 두세요." },
 
   // 옷·체온
-  { id: "foil", name: "은박 담요", cat: "warm", unit: "장", core: 1, bag: 1, need: h => h.p + h.baby,
+  { id: "foil", name: "은박 담요", cat: "warm", unit: "장", bag: 1, need: h => h.p + h.baby,
     basis: "한 사람 1장", pick: "손바닥만 하게 접혀요. 바스락 소리가 적은 제품이 대피소에서 편합니다." },
-  { id: "blanket", name: "담요·침낭", cat: "warm", unit: "장", core: 1, need: h => h.p,
+  { id: "blanket", name: "담요·침낭", cat: "warm", unit: "장", need: h => h.p,
     basis: "한 사람 1장", pick: "난방이 끊겼을 때 씁니다. 겨울용 침낭이면 가장 든든해요." },
   { id: "hotpack", name: "핫팩", cat: "warm", unit: "개", exp: 1, bag: 1, need: h => h.p * h.d,
     basis: "한 사람이 하루 1개", pick: "저온 화상을 입을 수 있으니 맨살에 붙이거나 붙인 채 자지 마세요." },
-  { id: "clothes", name: "여벌 옷·속옷·양말", cat: "warm", unit: "벌", check: 6, core: 1, bag: 1, need: h => h.p + h.baby,
+  { id: "clothes", name: "여벌 옷·속옷·양말", cat: "warm", unit: "벌", check: 6, bag: 1, need: h => h.p + h.baby,
     basis: "한 사람 1벌", pick: "긴팔과 긴바지로. 아이 옷은 크기가 바뀌니 반년마다 확인하세요." },
-  { id: "rain", name: "비옷", cat: "warm", unit: "벌", core: 1, bag: 1, need: h => h.p,
+  { id: "rain", name: "비옷", cat: "warm", unit: "벌", bag: 1, need: h => h.p,
     basis: "한 사람 1벌", pick: "우산보다 위아래가 나뉜 비옷이 안전합니다. 바람도 막아 줘요." },
   { id: "winter", name: "방한 장갑·모자·목도리", short: "방한용품", cat: "warm", unit: "세트", need: h => h.p + h.baby,
     basis: "한 사람 1세트", pick: "내복도 함께 챙기세요. 난방이 끊기면 집 안에서도 씁니다." },
@@ -114,15 +128,15 @@ const ITEMS = [
     basis: "한 사람 1세트", pick: "선크림은 기한이 있으니 해마다 여름 전에 확인하세요." },
 
   // 보호·도구
-  { id: "ext", name: "가정용 소화기", cat: "tool", unit: "대", exp: 1, core: 1, need: () => 1, life: "분말소화기는 제조연월에서 10년이에요. 산 날이 아니라 몸통에 적힌 날짜로 세세요.",
+  { id: "ext", name: "가정용 소화기", cat: "tool", unit: "대", exp: 1, need: () => 1, life: "분말소화기는 제조연월에서 10년이에요. 산 날이 아니라 몸통에 적힌 날짜로 세세요.",
     basis: "집에 1대, 층이 다르면 층마다", pick: "3.3kg 분말소화기가 기본. 현관이나 거실처럼 눈에 띄는 곳에 두고 압력 바늘이 초록색인지 보세요." },
   { id: "smoke", name: "화재 대피용 마스크", cat: "tool", unit: "개", exp: 1, need: h => h.p,
     basis: "한 사람 1개", pick: "연기와 유독가스를 막는 인증 제품으로. 자는 방과 현관에 나눠 두세요." },
   { id: "helmet", name: "안전모·방재 모자", cat: "tool", unit: "개", bag: 1, need: h => h.p + h.baby,
     basis: "한 사람 1개", pick: "접히는 방재 모자가 보관하기 쉬워요. 급하면 자전거 헬멧도 됩니다." },
-  { id: "glove", name: "두꺼운 장갑", cat: "tool", unit: "켤레", core: 1, bag: 1, need: h => h.p,
+  { id: "glove", name: "두꺼운 장갑", cat: "tool", unit: "켤레", bag: 1, need: h => h.p,
     basis: "한 사람 1켤레", pick: "깨진 유리를 치울 수 있는 가죽이나 코팅 장갑으로." },
-  { id: "shoes", name: "머리맡 운동화", cat: "tool", unit: "켤레", core: 1, need: h => h.p,
+  { id: "shoes", name: "머리맡 운동화", cat: "tool", unit: "켤레", need: h => h.p,
     basis: "한 사람 1켤레", pick: "밤에 지진이 나면 유리 조각을 밟기 쉬워요. 안 신는 운동화를 침대 옆에 두세요." },
   { id: "tool", name: "멀티툴·가위", cat: "tool", unit: "개", bag: 1, need: () => 1,
     basis: "집에 1개", pick: "칼, 펜치, 캔 따개가 함께 있는 것." },
@@ -146,29 +160,29 @@ const ITEMS = [
     basis: "한 사람 1개", pick: "정화통에 기한이 있어요. 없으면 마스크나 수건으로 코와 입을 막습니다." },
   { id: "suit", name: "모자 달린 비닐 옷·고무장갑", short: "비닐 옷·고무장갑", cat: "tool", unit: "세트", need: h => h.p,
     basis: "한 사람 1세트", pick: "살이 드러나지 않게 하는 것이 목적이에요. 비옷으로 대신해도 됩니다." },
-  { id: "backpack", name: "대피 가방", cat: "tool", unit: "개", core: 1, bag: 1, need: h => h.p,
+  { id: "backpack", name: "대피 가방", cat: "tool", unit: "개", bag: 1, need: h => h.p,
     basis: "한 사람 1개", pick: "두 손이 자유로운 배낭으로. 메고 뛸 수 있는 무게까지만 넣고 현관 가까이에 두세요." },
 
   // 돈·서류
-  { id: "cash", name: "현금 (작은 돈으로)", short: "현금", cat: "doc", unit: "봉투", core: 1, bag: 1, need: () => 1,
+  { id: "cash", name: "현금 (작은 돈으로)", short: "현금", cat: "doc", unit: "봉투", bag: 1, need: () => 1,
     basis: "집에 1봉투", pick: "정전되면 카드가 안 될 수 있어요. 천 원, 오천 원짜리와 동전을 섞어 두세요." },
-  { id: "paper", name: "신분증·통장·보험 사본", cat: "doc", unit: "세트", check: 12, core: 1, bag: 1, need: () => 1,
+  { id: "paper", name: "신분증·통장·보험 사본", cat: "doc", unit: "세트", check: 12, bag: 1, need: () => 1,
     basis: "집에 1세트", pick: "지퍼백에 넣어 젖지 않게. 가족사진도 한 장 있으면 서로 찾을 때 도움이 됩니다." },
-  { id: "contact", name: "종이 비상연락처", cat: "doc", unit: "장", check: 12, core: 1, bag: 1, need: h => h.p,
+  { id: "contact", name: "종이 비상연락처", cat: "doc", unit: "장", check: 12, bag: 1, need: h => h.p,
     basis: "한 사람 1장", pick: "휴대폰이 꺼지면 번호를 알 수 없어요. 가족 번호와 만날 곳을 적어 두세요." },
   { id: "key", name: "안경·여분 열쇠", cat: "doc", unit: "세트", bag: 1, need: () => 1,
     basis: "집에 1세트", pick: "쓰던 안경을 버리지 말고 가방에 넣어 두세요." },
 
   // 아기·반려동물
-  { id: "formula", name: "분유 (또는 액상분유)", short: "분유", cat: "care", unit: "일분", exp: 1, core: 1, bag: 1, need: h => h.baby * h.d,
+  { id: "formula", name: "분유 (또는 액상분유)", short: "분유", cat: "care", unit: "일분", exp: 1, bag: 1, need: h => h.baby * h.d,
     basis: "아기 한 명의 하루치로 계산", pick: "물도 불도 필요 없는 액상분유를 섞어 두면 안심입니다." },
-  { id: "diaper", name: "기저귀", cat: "care", unit: "장", core: 1, bag: 1, need: h => h.baby * h.d * 8,
+  { id: "diaper", name: "기저귀", cat: "care", unit: "장", bag: 1, need: h => h.baby * h.d * 8,
     basis: "아기 한 명이 하루 8장쯤 (앱에서 정한 값)", pick: "금방 크니까 한 단계 큰 것으로 두세요." },
   { id: "bottle", name: "젖병 (일회용)", cat: "care", unit: "개", bag: 1, need: h => h.baby * h.d,
     basis: "아기 한 명이 하루 1개 (앱에서 정한 값)", pick: "씻고 삶을 물이 없을 때 일회용 젖병이나 비닐팩이 편해요." },
-  { id: "petfood", name: "반려동물 사료·물", cat: "care", unit: "일분", exp: 1, core: 1, bag: 1, need: h => h.pet * h.d,
+  { id: "petfood", name: "반려동물 사료·물", cat: "care", unit: "일분", exp: 1, bag: 1, need: h => h.pet * h.d,
     basis: "한 마리의 하루치로 계산", pick: "먹던 사료로. 작은 봉지로 나눠 두면 눅눅해지지 않아요." },
-  { id: "petgear", name: "이동장·목줄·배변패드", cat: "care", unit: "세트", core: 1, bag: 1, need: h => h.pet,
+  { id: "petgear", name: "이동장·목줄·배변패드", cat: "care", unit: "세트", bag: 1, need: h => h.pet,
     basis: "한 마리 1세트", pick: "대피소에 따라 함께 못 들어갈 수 있어요. 맡길 곳을 미리 알아 두세요." },
 ];
 

@@ -1,5 +1,5 @@
 "use strict";
-const KEY = "miri-data", APP_VER = "v1.3";
+const KEY = "miri-data", APP_VER = "v2.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -107,28 +107,34 @@ function installHint() {
   if (isIOS) return `<div class="install"><span>Safari <b>공유 버튼</b>에서 <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요. 기록도 더 안전하게 남아요.</span><button class="small" data-do="hideinstall">닫기</button></div>`;
   return "";
 }
-const topBar = () => `<div class="top"><div class="brand">미리<b>챙김</b><small>${APP_VER}</small></div><button class="gear" data-open="home">${db.home.p + db.home.baby}명 · ${db.home.d}일 · ${levelName(db.level)} ${svg("gear")}</button></div>`;
+const bare = () => `<div class="top"><div class="brand">미리챙김<small>${APP_VER}</small></div><button class="gear" data-open="home">${db.home.p + db.home.baby}명 · ${db.home.d}일 · ${levelName(db.level)} ${svg("gear")}</button></div>`;
+const topBar = () => `<header class="roof">${canopy()}${bare()}</header>`;
 
 const levelPick = s => `<div class="seg">${LEVELS.map(l => `<button data-level="${l.n}" aria-pressed="${db.level === l.n}">${l.name}<small>${kinds(l.n, s)}가지</small></button>`).join("")}</div><p class="small" style="margin:8px 0 0">${LEVELS[db.level - 1].line}</p>`;
 const sitPick = () => `<div class="chips">${SITS.map(s => `<button class="chip" data-off="${s.id}" aria-pressed="${!db.off[s.id]}">${s.name}</button>`).join("")}</div><p class="small" style="margin:8px 0 0">끄면 목록에서 빠지고, 그 재난에만 쓰는 물품도 나오지 않아요.</p>`;
 function sitRow(s) {
   const { n, m } = sitStat(s);
-  return `<button class="row has-ic" data-open="sit:${s.id}">${svg(s.id, "ic")}<span><span class="t">${s.name}</span><span class="bar"><i style="width:${m ? n / m * 100 : 0}%"></i></span></span><span class="r">${n}<span class="small"> / ${m}</span></span></button>`;
+  return `<button class="row has-ic" data-open="sit:${s.id}">${sitPic(s.id)}<span><span class="t">${s.name}</span><span class="bar"><i style="width:${m ? n / m * 100 : 0}%"></i></span></span><span class="r">${n}<span class="small"> / ${m}</span></span></button>`;
 }
-const alertRow = ({ i, l, n }) => `<button class="row" data-open="item:${i.id}"><span><span class="t">${esc(label(i))} ${l.q}${esc(i.unit)}</span><span class="s">${dot(l.exp)} · ${l.place}</span></span><span class="badge ${tone(n)}">${expText(i, n)}</span></button>`;
+const alertRow = ({ i, l, n }) => `<button class="row has-ic" data-open="item:${i.id}">${pic(i)}<span><span class="t">${esc(label(i))} ${l.q}${esc(i.unit)}</span><span class="s">${dot(l.exp)} · ${l.place}</span></span><span class="badge ${tone(n)}">${expText(i, n)}</span></button>`;
 
 function viewHome() {
   const d = days(), min = Math.min(d.water, d.food, d.toilet), goal = db.home.d, al = alerts(), miss = all().filter(noDate).length;
-  const weak = min >= goal ? "" : d.toilet === min ? "화장실" : d.water === min ? "물" : "먹을 것";
-  const txt = min >= goal ? `목표한 ${goal}일을<br>버틸 수 있어요` : min === 0 ? `${weak}부터<br>준비해 볼까요` : `${weak}까지 채우면<br>더 오래 버텨요`;
+  const empty = [["toilet", "화장실"], ["water", "물"], ["food", "먹을 것"]].filter(([k]) => d[k] < goal).sort((x, y) => d[x[0]] - d[y[0]])[0], mood = !empty ? "good" : min ? "so" : "sad";
+  const say = !empty ? ["겨울잠 자도 되겠어요!", `세 굴 모두 ${goal}일치가 찼어요. 이제 기한만 챙기면 돼요.`] : d[empty[0]] === 0 ? [`${empty[1]} 굴이 비었어요!`, `${goal}일 버틸 만큼, 여기부터 채워 주세요.`] : [`지금 ${min}일은 버틸 수 있어요.`, `${empty[1]} 굴을 더 채우면 ${goal}일도 든든해요.`];
+  const bag = bagItems(), F = ["rice", "cracker", "noodle"], got = F.filter(id => have(item(id)) > 0), slots = (ratio, pick) => { const n = ratio > 0 ? ratio >= 1 ? 4 : Math.max(1, Math.min(3, Math.round(ratio * 4))) : 0; return [0, 1, 2, 3].map(k => k < n ? pick(k) : null); };
+  const sum = F.reduce((t, id) => t + have(item(id)), 0), list = {
+    water: slots((have(item("water")) * 2 + have(item("waterS")) / 2) / ((db.home.p + db.home.baby) * 3 * goal), () => "water"),
+    food: slots(sum / (db.home.p * 3 * goal), k => got[k % got.length]), toilet: slots(have(item("toiletbag")) / (db.home.p * 5 * goal), () => "toiletbag") };
+  const late = [...F, "can"].some(id => lotsOf(id).some(l => dead(item(id), l)));
   const on = sits(), s = on.find(x => x.id === SEASON[new Date().getMonth()]) || on[0], st = sitStat(s);
   const others = on.filter(x => x !== s);
-  return topBar() + installHint() + `
-  <div class="hero"><div class="hero-num">${min > 99 ? "99+" : min}<small>일</small></div><div class="hero-txt">${txt}</div></div>
-  <div class="terms">${[["물", d.water, "water"], ["먹을 것", d.food, "rice"], ["화장실", d.toilet, "toiletbag"]].map(([k, v, id]) => `<button class="term" data-open="item:${id}"><span class="d">${k}</span><span class="n ${v < goal ? "bad" : ""}">${v}일</span></button>`).join("")}</div>
+  return `<div class="scene">${treeScene({ d, goal, list, late, mood, bag: [bag.filter(i => db.bag[i.id]).length, bag.length] })}${bare()}
+  <button class="hit" style="left:28%;top:27%;width:52%;height:16%" data-open="item:water" aria-label="물 ${d.water}일치"></button><button class="hit" style="left:28%;top:46%;width:52%;height:17%" data-open="hole" aria-label="먹을 것 ${d.food}일치"></button><button class="hit" style="left:30%;top:64%;width:52%;height:18%" data-open="item:toiletbag" aria-label="화장실 ${d.toilet}일치"></button><button class="hit" style="left:2%;top:32%;width:24%;height:14%" data-open="bag" aria-label="대피 가방"></button>
+  <div class="bubble"><b>${say[0]}</b>${say[1]}</div></div>` + installHint() + `
   <section><div class="sec-h"><h3>기한 알림</h3><span>${db.lead}일 전부터</span></div>
-  ${al.length ? `<div class="list">${al.slice(0, 5).map(alertRow).join("")}</div>${al.length > 5 ? `<button class="btn ghost wide" style="margin-top:10px" data-open="alerts">${al.length}개 모두 보기</button>` : ""}` : `<div class="card" style="margin-top:0">곧 기한이 끝나는 물품이 없어요.</div>`}${miss ? `<button class="btn ghost wide" style="margin-top:10px" data-do="nodate">유통기한을 안 적은 물품 ${miss}가지</button>` : ""}</section>
-  <div class="pick">${svg(s.id, "ic")}<div class="k">${new Date().getMonth() + 1}월에 살펴볼 상황</div><h2>${s.name}</h2><p>${s.line}</p>
+  ${al.length ? `<div class="list">${al.slice(0, 5).map(alertRow).join("")}</div>${al.length > 5 ? `<button class="btn ghost wide" style="margin-top:10px" data-open="alerts">${al.length}개 모두 보기</button>` : ""}` : `<div class="card" style="margin-top:0">곧 기한이 끝나는 물품이 없어요. 안심하세요!</div>`}${miss ? `<button class="btn ghost wide" style="margin-top:10px" data-do="nodate">유통기한을 안 적은 물품 ${miss}가지</button>` : ""}</section>
+  <div class="pick">${squirrel("good", s.id)}<div class="k">${new Date().getMonth() + 1}월에 살펴볼 상황</div><h2>${s.name}</h2><p>${s.line}</p>
   <div class="actions"><button class="btn primary" data-open="sit:${s.id}">준비물 보기 (${st.n}/${st.m})</button><button class="btn ghost" data-buy="${s.id}">부족한 것</button></div></div>
   ${others.length ? `<section><div class="sec-h"><h3>다른 상황</h3><span>${levelName(db.level)} 기준</span></div><div class="list">${others.map(sitRow).join("")}</div></section>` : ""}`;
 }
@@ -136,7 +142,7 @@ function viewHome() {
 function viewSit() {
   const b = bagItems(), n = b.filter(i => db.bag[i.id]).length;
   return topBar() + `<h1 class="page-h">상황별 준비물</h1><p class="lead">상황을 누르면 무엇이 왜 필요한지 나와요.</p>
-  <div class="pick" style="margin-top:18px">${svg("bag", "ic")}<div class="k">바로 메고 나갈 짐</div><h2>대피 가방</h2><p>현관 옆에 두는 사흘 치 가방이에요. ${b.length}가지 가운데 ${n}가지를 넣었어요.</p><div class="actions"><button class="btn primary" style="grid-column:1/-1" data-open="bag">가방 채우기</button></div></div>
+  <div class="pick">${squirrel("good", "wildfire")}<div class="k">바로 메고 나갈 짐</div><h2>대피 가방</h2><p>현관 옆에 두는 사흘 치 가방이에요. ${b.length}가지 가운데 ${n}가지를 넣었어요.</p><div class="actions"><button class="btn primary" style="grid-column:1/-1" data-open="bag">가방 채우기</button></div></div>
   <section><div class="list">${sits().map(sitRow).join("")}</div></section>
   <section><div class="sec-h"><h3>준비할 재난 고르기</h3><span>${sits().length} / ${SITS.length}</span></div>${sitPick()}</section>`;
 }
@@ -144,8 +150,8 @@ const bagItems = () => all().filter(i => i.bag && i.id !== "backpack" && (need(i
 
 function stockRow(i) {
   const h = have(i), n = need(i), e = lotsOf(i.id).filter(l => l.exp).sort(byExp)[0], d = e && left(e.exp);
-  const sub = noDate(i) ? `<span class="warn">유통기한을 넣어 주세요</span>` : db.skip[i.id] ? "우리 집은 필요 없음" : e ? `<span class="${tone(d)}">${i.check ? "점검일 " : ""}${dot(e.exp)} · ${expText(i, d)}</span>` : h ? "날짜 없음" : need(i) ? "아직 없어요" : tier(i) > db.level ? `${levelName(tier(i))} 단계 물품` : "우리 집 설정에서는 빠짐";
-  return `<div class="row ${h || lotsOf(i.id).length ? "" : "off"}"><button class="open" data-open="item:${i.id}"><span class="t">${esc(label(i))}</span><span class="s">${sub}</span></button>
+  const sub = noDate(i) ? `<span class="warn">유통기한을 넣어 주세요</span>` : db.skip[i.id] ? "우리 집은 필요 없음" : e ? `<span class="${tone(d)}">${i.check ? "" : dot(e.exp).replace(/ /g, "") + " "}<span style="white-space:nowrap">${expText(i, d)}</span></span>` : h ? "날짜 없음" : need(i) ? "아직 없어요" : tier(i) > db.level ? `${levelName(tier(i))} 단계 물품` : "우리 집 설정에서는 빠짐";
+  return `<div class="row ${h || lotsOf(i.id).length ? "" : "off"}"><button class="open has-pic" data-open="item:${i.id}">${pic(i)}<span><span class="t">${esc(label(i))}</span><span class="s">${sub}</span></span></button>
   <div class="step"><button class="rnd" data-minus="${i.id}" aria-label="${esc(i.name)} 하나 쓰기" ${lotsOf(i.id).length ? "" : "disabled"}><span>${svg("minus")}</span></button><b class="${n && h >= n ? "good" : ""}">${h}<small>${n ? `/ ${n}${esc(i.unit)}` : esc(i.unit)}</small></b><button class="rnd" data-plus="${i.id}" aria-label="${esc(i.name)} 더하기"><span>${svg("plus")}</span></button></div></div>`;
 }
 function viewStock() {
@@ -155,7 +161,7 @@ function viewStock() {
   return topBar() + `<h1 class="page-h">집에 있는 것</h1><p class="lead">더하기를 누르면 수량과 기한을 적어요. 빼기를 누르면 기한이 빠른 것부터 줄어요.</p>
   <div style="margin-top:16px">${levelPick()}</div>
   <div class="chips scroll">${chip("all", "전체")}${chip("have", "있는 것만")}${all().some(noDate) || ui.cat === "nodate" ? chip("nodate", "기한 안 적음") : ""}${CATS.map(c => chip(c.id, c.name)).join("")}</div>
-  ${CATS.map(c => { const a = show.filter(i => i.cat === c.id); return a.length ? `<section><div class="sec-h"><h3>${c.name}</h3><span>${a.filter(ready).length} / ${a.filter(i => need(i) > 0).length} 준비</span></div><div class="list">${a.map(stockRow).join("")}</div></section>` : ""; }).join("") || `<div class="empty">${ui.cat === "have" ? "아직 넣은 물품이 없어요. 전체를 눌러 집에 있는 것부터 더해 보세요." : ui.cat === "nodate" ? "유통기한을 모두 적었어요." : "이 단계에서는 챙길 것이 없어요."}</div>`}
+  ${CATS.map(c => { const a = show.filter(i => i.cat === c.id); return a.length ? `<section><div class="sec-h"><h3>${c.name}</h3><span>${a.filter(ready).length} / ${a.filter(i => need(i) > 0).length} 준비</span></div><div class="list">${a.map(stockRow).join("")}</div></section>` : ""; }).join("") || `<div class="empty">${squirrel("good")}${ui.cat === "have" ? "아직 넣은 물품이 없어요. 전체를 눌러 집에 있는 것부터 더해 보세요." : ui.cat === "nodate" ? "유통기한을 모두 적었어요." : "이 단계에서는 챙길 것이 없어요."}</div>`}
   <div class="foot">${rest || ui.more ? `<button class="btn ghost wide" data-do="more">${ui.more ? "이 단계 물품만 보기" : `빠진 물품 ${rest}가지도 보기`}</button>` : ""}<button class="btn ghost wide" data-open="custom">목록에 없는 물품 추가</button></div>`;
 }
 
@@ -164,14 +170,14 @@ function buyList() {
   const a = (s ? [...s.must, ...s.nice].map(([id]) => item(id)) : all()).filter(i => short(i) > 0);
   return { name: s ? s.name : "전체", n: a.length, groups: LEVELS.map(l => [["필수", "기본", "꼼꼼히"][l.n - 1], a.filter(i => tier(i) === l.n)]).filter(g => g[1].length) };
 }
-const buyRow = i => `<div class="row"><button class="open" data-open="item:${i.id}"><span class="t">${esc(label(i))}</span><span class="s">${i.pick ? i.pick.split(/(?<=[.요다])\s/)[0] : "직접 추가한 물품"}</span></button><span style="display:flex;align-items:center;gap:10px"><span class="r">${short(i)}${esc(i.unit)}</span><button class="btn ghost" style="padding-inline:12px" data-plus="${i.id}">샀어요</button></span></div>`;
+const buyRow = i => `<div class="row"><button class="open has-pic" data-open="item:${i.id}">${pic(i)}<span><span class="t">${esc(label(i))}</span><span class="s">${i.pick ? i.pick.split(/(?<=[.요다])\s/)[0] : "직접 추가한 물품"}</span></span></button><span style="display:flex;align-items:center;gap:10px"><span class="r">${short(i)}${esc(i.unit)}</span><button class="btn ghost" style="padding-inline:12px" data-plus="${i.id}">샀어요</button></span></div>`;
 function viewBuy() {
   const b = buyList(), n = b.n;
   const chip = (id, t) => `<button class="chip" data-sitf="${id}" aria-pressed="${ui.sit === id}">${t}</button>`;
   return topBar() + `<h1 class="page-h">살 것</h1><p class="lead">모자란 만큼만 나와요. 이름을 누르면 고르는 방법을 볼 수 있어요.</p>
   <div style="margin-top:16px">${levelPick(sits().find(s => s.id === ui.sit))}</div>
   <div class="chips scroll">${chip("all", "전체")}${sits().map(s => chip(s.id, s.name)).join("")}</div>
-  ${n ? "" : `<div class="empty">${db.level < 3 ? `${levelName(db.level)} 단계를 모두 갖췄어요. 여유가 되면 위에서 ‘${levelName(db.level + 1)}’을 눌러 보세요.` : "모두 갖췄어요. 이제 기한만 챙기면 됩니다."}</div>`}
+  ${n ? "" : `<div class="empty">${squirrel("good")}${db.level < 3 ? `${levelName(db.level)} 단계를 모두 갖췄어요. 여유가 되면 위에서 ‘${levelName(db.level + 1)}’을 눌러 보세요.` : "모두 갖췄어요. 이제 기한만 챙기면 됩니다."}</div>`}
   ${b.groups.map(([g, x]) => `<section><div class="sec-h"><h3>${g}</h3><span>${x.length}가지</span></div><div class="list">${x.map(buyRow).join("")}</div></section>`).join("")}
   ${n ? `<div class="foot"><button class="btn primary wide" data-do="sharebuy">목록 보내기</button></div>` : ""}`;
 }
@@ -181,9 +187,9 @@ const bar = (t = "") => `<div class="sheet-bar"><button data-do="close">${svg("b
 
 function sheetSit(id) {
   const s = SITS.find(x => x.id === id);
-  const rows = a => a.map(([iid, why]) => [item(iid), why]).filter(([i]) => need(i) > 0).map(([i, why]) => `<button class="row has-ic" data-open="item:${i.id}">${tick(ready(i))}<span><span class="t">${label(i)}</span><span class="s">${why}</span></span><span class="r ${ready(i) ? "good" : ""}">${have(i)}<span class="small"> / ${need(i)}${i.unit}</span></span></button>`).join("");
+  const rows = a => a.map(([iid, why]) => [item(iid), why]).filter(([i]) => need(i) > 0).map(([i, why]) => `<button class="row has-ic" data-open="item:${i.id}"><span class="got">${pic(i)}${ready(i) ? tick(1) : ""}</span><span><span class="t">${label(i)}</span><span class="s">${why}</span></span><span class="r ${ready(i) ? "good" : ""}">${have(i)}<span class="small"> / ${need(i)}${i.unit}</span></span></button>`).join("");
   const a = sitStat(s), b = sitStat(s, "nice");
-  return bar("상황별 준비물") + `<h2>${s.name}</h2><p class="lead" style="font-size:15px">${s.line}</p>
+  return bar("상황별 준비물") + `<div class="host">${squirrel("good", s.id)}<div class="bubble"><b>${s.name}</b>${s.line}</div></div>
   <div style="margin-top:18px">${levelPick(s)}</div>
   ${[["꼭 필요한 것", a, s.must], ["있으면 좋은 것", b, s.nice]].map(([t, c, l]) => c.m ? `<section><div class="sec-h"><h3>${t}</h3><span>${c.n} / ${c.m} 준비</span></div><div class="list">${rows(l)}</div></section>` : "").join("")}
   <div class="foot"><button class="btn primary wide" data-buy="${s.id}">부족한 것만 보기</button></div>
@@ -194,7 +200,7 @@ function sheetSit(id) {
 function sheetItem(id) {
   const i = item(id); if (!i) return bar();
   const L = [...lotsOf(id)].sort(byExp), n = need(i), used = SITS.map(s => [s, [...s.must, ...s.nice].find(x => x[0] === id)]).filter(x => x[1]);
-  return bar(CATS.find(c => c.id === i.cat).name) + `<h2>${esc(i.name)}</h2>
+  return bar(CATS.find(c => c.id === i.cat).name) + `<div class="name">${pic(i)}<h2>${esc(i.name)}</h2></div>
   <div class="facts"><div class="fact"><span class="k">있는 것</span><span class="v">${have(i)}${esc(i.unit)}</span></div><div class="fact"><span class="k">필요한 것</span><span class="v">${n}${esc(i.unit)}</span></div><div class="fact"><span class="k">더 살 것</span><span class="v ${short(i) ? "bad" : "good"}">${short(i) ? short(i) + esc(i.unit) : "없음"}</span></div></div>
   <p class="small" style="margin:8px 0 0">${n ? "필요한 수량: " + esc(i.basis) : db.skip[id] ? "필요 없음으로 표시했어요." : tier(i) > db.level ? `‘${levelName(tier(i))}’ 단계부터 챙기는 물품이에요.` : "지금 우리 집 설정에서는 필요하지 않아요."}</p>
   <section><div class="sec-h"><h3>${i.check ? "보관과 점검" : "보관과 기한"}</h3></div>
@@ -202,7 +208,7 @@ function sheetItem(id) {
   <div class="foot" style="margin-top:12px"><button class="btn primary wide" data-open="lot:${id}">수량과 기한 넣기</button></div></section>
   ${i.pick ? `<section><div class="sec-h"><h3>이런 것을 고르세요</h3></div><p style="margin:0">${i.pick}</p>${i.life ? `<div class="card"><p>${i.life}</p></div>` : ""}
   <div class="foot" style="margin-top:12px"><a class="btn ghost wide" target="_blank" rel="noopener noreferrer" href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(i.name.replace(/[()·]/g, " ").replace(/\s+/g, " ").trim())}">네이버 쇼핑에서 찾아보기</a></div></section>` : ""}
-  ${used.length ? `<section><div class="sec-h"><h3>이럴 때 필요해요</h3></div><div class="list">${used.map(([s, x]) => `<button class="row has-ic" data-open="sit:${s.id}">${svg(s.id, "ic")}<span><span class="t">${s.name}</span><span class="s">${x[1]}</span></span><span></span></button>`).join("")}</div></section>` : ""}
+  ${used.length ? `<section><div class="sec-h"><h3>이럴 때 필요해요</h3></div><div class="list">${used.map(([s, x]) => `<button class="row has-ic" data-open="sit:${s.id}">${sitPic(s.id)}<span><span class="t">${s.name}</span><span class="s">${x[1]}</span></span><span></span></button>`).join("")}</div></section>` : ""}
   <div class="foot">${i.mine ? `<button class="btn ghost danger wide" data-delitem="${id}">이 물품 지우기</button>` : `<button class="btn ghost wide" data-skip="${id}">${db.skip[id] ? "다시 필요한 물품으로" : "우리 집은 필요 없어요"}</button>`}</div>`;
 }
 
@@ -211,7 +217,7 @@ function sheetLot(id, lid) {
   const l = lotsOf(id).find(x => x.id === lid), dr = ui.stack.at(-1).draft || {}, q = dr.q ?? (l ? l.q : Math.max(1, short(i))), place = dr.place || (l ? l.place : "집");
   const exp = dr.exp !== undefined ? dr.exp : l ? l.exp || "" : i.check ? addMonths(i.check) : "";
   const sug = i.check ? [3, 6, 12] : id === "ext" ? [12, 60, 120] : [6, 12, 24, 36, 60];
-  return bar(l ? "고치기" : "넣기") + `<h2>${esc(i.name)}</h2><form id="lotForm" data-item="${id}" data-lot="${lid || ""}">
+  return bar(l ? "고치기" : "넣기") + `<div class="name">${pic(i)}<h2>${esc(i.name)}</h2></div><form id="lotForm" data-item="${id}" data-lot="${lid || ""}">
   <div class="field"><label for="q">수량 (${esc(i.unit)})</label><div class="qty"><button type="button" class="rnd" data-q="-1" aria-label="하나 줄이기"><span>${svg("minus")}</span></button><input id="q" type="text" inputmode="numeric" maxlength="4" value="${q}"><button type="button" class="rnd" data-q="1" aria-label="하나 늘리기"><span>${svg("plus")}</span></button></div></div>
   <div class="field"><label for="exp">${i.check ? "다음 점검일" : "유통기한 (소비기한)"}</label>${i.exp ? `<button type="button" class="btn primary wide" style="margin-bottom:10px" data-do="scan">${svg("cam")}카메라로 날짜 읽기</button>` : ""}<input id="exp" type="date" value="${exp}"><div class="chips">${sug.map(m => `<button type="button" class="chip" data-mon="${m}">${m % 12 ? m + "개월" : m / 12 + "년"} 뒤</button>`).join("")}<button type="button" class="chip" data-mon="0">날짜 없음</button></div><p class="small" style="margin:8px 0 0">${i.check ? "기한 대신 잘 켜지는지, 상하지 않았는지 살펴볼 날이에요." : i.life || (i.exp ? "포장에 적힌 날짜를 넣어야 정확하게 알려 드려요." : "기한이 없는 물품은 비워 두세요.")}</p></div>
   <div class="field"><span class="lb">두는 곳</span><div class="chips">${PLACES.map(p => `<button type="button" class="chip" data-place="${p}" aria-pressed="${p === place}">${p}</button>`).join("")}</div></div>
@@ -220,8 +226,8 @@ function sheetLot(id, lid) {
 
 function sheetBag() {
   const a = bagItems();
-  return bar(`${a.filter(i => db.bag[i.id]).length} / ${a.length}`) + `<h2>대피 가방</h2><p class="lead">넣은 것을 눌러 표시하세요. 여러 사람이면 가방을 나눠 꾸리고, 무게는 각자 메고 뛸 수 있을 만큼만.</p>
-  ${CATS.map(c => { const x = a.filter(i => i.cat === c.id); return x.length ? `<section><div class="sec-h"><h3>${c.name}</h3></div><div class="list">${x.map(i => `<button class="row has-ic" data-bag="${i.id}" aria-pressed="${!!db.bag[i.id]}">${tick(db.bag[i.id])}<span><span class="t">${esc(label(i))}</span><span class="s">${bagNote[i.id] || ""}</span></span><span></span></button>`).join("")}</div></section>` : ""; }).join("")}`;
+  return bar(`${a.filter(i => db.bag[i.id]).length} / ${a.length}`) + `<div class="host">${squirrel("good", "wildfire")}<div class="bubble"><b>대피 가방</b>넣은 것을 눌러 표시하세요. 무게는 각자 메고 뛸 수 있을 만큼만이에요.</div></div>
+  ${CATS.map(c => { const x = a.filter(i => i.cat === c.id); return x.length ? `<section><div class="sec-h"><h3>${c.name}</h3></div><div class="list">${x.map(i => `<button class="row has-ic" data-bag="${i.id}" aria-pressed="${!!db.bag[i.id]}"><span class="got">${pic(i)}</span><span><span class="t">${esc(label(i))}</span><span class="s">${bagNote[i.id] || ""}</span></span>${tick(db.bag[i.id])}</button>`).join("")}</div></section>` : ""; }).join("")}`;
 }
 // 가방에는 집 비축분 전부가 아니라 사흘 치만 넣는다
 const bagNote = { cracker: "한 사람 아홉 끼까지, 들 수 있는 만큼", can: "원터치 캔으로 두세 개", toiletbag: "한 사람 15회분", tissue: "심을 빼고 눌러서 1롤", wet: "작은 팩으로", waterS: "한 사람 3병", battery: "손전등과 라디오에 맞는 크기", rx: "처방전 사본과 함께", paper: "지퍼백에 넣어서", clothes: "긴팔, 긴바지, 속옷, 양말", mask: "한 사람 3장", hotpack: "한 사람 3개", pad: "가방에는 하루 이틀 치만" };
@@ -233,7 +239,7 @@ function homeForm() {
   <div class="field"><span class="lb">어디까지 챙길까요</span>${levelPick()}</div>`;
 }
 function sheetWelcome() {
-  return `<div style="padding-top:24px" class="brand">미리<b>챙김</b><small>${APP_VER}</small></div><h2 style="margin-top:20px">우리 집에 맞게<br>수량을 계산할게요</h2><p class="lead">물, 음식, 화장실 용품이 몇 개나 필요한지 식구 수로 셉니다. 적은 내용은 이 휴대폰에만 저장돼요.</p>${homeForm()}<div class="foot"><button class="btn primary wide" data-do="start">시작하기</button></div>${isKakao ? installHint() : ""}`;
+  return `<div style="padding-top:20px" class="brand">미리챙김<small>${APP_VER}</small></div><div class="host">${squirrel("good")}<div class="bubble"><b>안녕하세요!</b>식구 수를 알려주시면 뭐가 몇 개나 필요한지 세어 드릴게요. 적은 내용은 이 휴대폰에만 남아요.</div></div>${homeForm()}<div class="foot"><button class="btn primary wide" data-do="start">시작하기</button></div>${isKakao ? installHint() : ""}`;
 }
 const newLots = () => all().flatMap(i => lotsOf(i.id).filter(l => l.exp && left(l.exp) >= 0).map(l => ({ i, l })));
 function sheetHome() {
@@ -253,9 +259,11 @@ function sheetCustom() {
   <div class="field"><label for="cq">필요한 수량</label><div class="qty"><input id="cq" type="text" inputmode="numeric" maxlength="3" value="1"><input id="cu" type="text" maxlength="6" value="개" aria-label="단위"></div></div>
   <div class="foot"><button class="btn primary wide">추가하기</button></div></form>`;
 }
+// 먹을 것 굴: 끼니가 되는 물품만 모아 보여준다
+const sheetHole = () => bar("내 나무") + `<div class="host">${squirrel(days().food >= db.home.d ? "good" : "so")}<div class="bubble"><b>먹을 것 ${days().food}일치</b>한 사람이 하루 세 끼로 세었어요.</div></div><div class="list" style="margin-top:18px">${["rice", "cracker", "noodle", "can"].map(id => stockRow(item(id))).join("")}</div>`;
 const sheetAlerts = () => bar("기한 알림") + `<h2>기한이 다가온 물품</h2><div class="list" style="margin-top:16px">${alerts().map(alertRow).join("")}</div>`;
 
-const SHEETS = { sit: sheetSit, item: sheetItem, lot: sheetLot, bag: sheetBag, home: sheetHome, welcome: sheetWelcome, custom: sheetCustom, alerts: sheetAlerts, scan: sheetScan };
+const SHEETS = { sit: sheetSit, item: sheetItem, lot: sheetLot, bag: sheetBag, home: sheetHome, welcome: sheetWelcome, custom: sheetCustom, alerts: sheetAlerts, scan: sheetScan, hole: sheetHole };
 
 /* ---------- 그리기와 뒤로가기 ---------- */
 let shown = null;
@@ -394,6 +402,11 @@ document.addEventListener("change", async e => {
 // 날짜가 바뀐 뒤 앱으로 돌아오면 기한을 다시 센다 (적는 중일 때는 건드리지 않는다)
 let lastDay = ymd(new Date());
 document.addEventListener("visibilitychange", () => { if (!document.hidden && lastDay !== ymd(new Date()) && !document.querySelector("form")) { lastDay = ymd(new Date()); setBadge(); draw(); } });
+
+document.documentElement.style.setProperty("--leaf", SEASONS[seasonName()].leaf);
+document.querySelector('meta[name="theme-color"]').content = SEASONS[seasonName()].leaf;
+document.querySelectorAll(".tab").forEach(t => t.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 48 48" aria-hidden="true"><g stroke="${LINE}" stroke-width="2.400" stroke-linejoin="round" stroke-linecap="round">${TAB_PIC[t.dataset.tab]}</g></svg>`));
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (!document.querySelector("form, #cam")) draw(); });
 
 if (!db.setup) ui.stack = [{ key: "welcome" }];
 history.replaceState(mark(), "");

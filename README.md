@@ -6,3 +6,8 @@
 - `scan.js` 카메라로 날짜 읽기(Tesseract.js, 폰 안에서 처리)
 - `app.js` 화면과 재고·기한·달력 알림(.ics), `style.css` 모양, `sw.js` 오프라인
 - 고칠 때마다 `sw.js`의 VERSION과 `app.js`의 APP_VER(제목 옆 표시)를 함께 올립니다
+
+## 디자인
+
+- v2.0부터 "다람쥐 나무" 디자인입니다. 그림(다람쥐, 나무, 물품, 재난)은 모두 `art.js`에 직접 그린 벡터로 들어 있습니다.
+- 처음 디자인(v1.3)은 git 태그 `design-classic-v1.3`와 가지 `design-classic`에 그대로 있습니다.

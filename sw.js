@@ -1,6 +1,6 @@
 // 앱 파일을 저장해 인터넷 없이도 열리게 한다. 같은 주소의 다른 앱 저장본은 건드리지 않는다.
-const VERSION = 'miri-v4';
-const CORE = ['./', 'index.html', 'style.css', 'data.js', 'scan.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'miri-v5';
+const CORE = ['./', 'index.html', 'style.css', 'data.js', 'art.js', 'scan.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const isFont = u => u.host === 'fonts.googleapis.com' || u.host === 'fonts.gstatic.com';
 const OCR = 'miri-ocr-1';   // 날짜 읽는 도구(몇 MB). 앱을 업데이트해도 다시 받지 않게 따로 둔다
 const isOcr = u => u.host === 'cdn.jsdelivr.net' && u.pathname.includes('tesseract');

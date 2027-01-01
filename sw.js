@@ -1,7 +1,9 @@
 // 앱 파일을 저장해 인터넷 없이도 열리게 한다. 같은 주소의 다른 앱 저장본은 건드리지 않는다.
-const VERSION = 'miri-v2';
-const CORE = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'miri-v3';
+const CORE = ['./', 'index.html', 'style.css', 'data.js', 'scan.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const isFont = u => u.host === 'fonts.googleapis.com' || u.host === 'fonts.gstatic.com';
+const OCR = 'miri-ocr-1';   // 날짜 읽는 도구(몇 MB). 앱을 업데이트해도 다시 받지 않게 따로 둔다
+const isOcr = u => u.host === 'cdn.jsdelivr.net' && u.pathname.includes('tesseract');
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(VERSION);
@@ -14,6 +16,13 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 })()));
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
+  if (req.method === 'GET' && isOcr(url)) {
+    e.respondWith(caches.open(OCR).then(async c => {
+      const hit = await c.match(url.href); if (hit) return hit;
+      const r = await fetch(req); if (r.ok) c.put(url.href, r.clone()).catch(() => {}); return r;
+    }));
+    return;
+  }
   if (req.method !== 'GET' || (url.origin !== location.origin && !isFont(url))) return;
   e.respondWith(caches.open(VERSION).then(async c => {
     if (isFont(url)) {   // 글꼴: 저장본 먼저

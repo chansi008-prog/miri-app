@@ -28,7 +28,7 @@ const BAG_ALWAYS = ["waterS", "cash", "paper"];
 
 const up = Math.ceil;
 // need: 권장 수량 / basis: 그 수량이 어디서 왔는지 / pick: 고를 때 볼 점
-// exp: 유통기한이 있는 물품 / check: 기한 대신 몇 달마다 점검할지 / bag: 대피 가방에 넣을 것
+// made: 포장에 제조일만 있는 물품, 거기서 몇 달을 쓰는지 / exp: 유통기한이 있는 물품 / check: 기한 대신 몇 달마다 점검할지 / bag: 대피 가방에 넣을 것
 const ITEMS = [
   // 물·먹을 것
   { id: "water", name: "생수 2L", cat: "food", unit: "병", exp: 1, need: h => up((h.p + h.baby) * h.d * 3 / 2),
@@ -128,7 +128,7 @@ const ITEMS = [
     basis: "한 사람 1세트", pick: "선크림은 기한이 있으니 해마다 여름 전에 확인하세요." },
 
   // 보호·도구
-  { id: "ext", name: "가정용 소화기", cat: "tool", unit: "대", exp: 1, need: () => 1, life: "분말소화기는 제조연월에서 10년이에요. 산 날이 아니라 몸통에 적힌 날짜로 세세요.",
+  { id: "ext", name: "가정용 소화기", cat: "tool", unit: "대", exp: 1, made: 120, need: () => 1, life: "분말소화기는 제조연월에서 10년이에요. 산 날이 아니라 몸통에 적힌 날짜로 세세요.",
     basis: "집에 1대, 층이 다르면 층마다", pick: "3.3kg 분말소화기가 기본. 현관이나 거실처럼 눈에 띄는 곳에 두고 압력 바늘이 초록색인지 보세요." },
   { id: "smoke", name: "화재 대피용 마스크", cat: "tool", unit: "개", exp: 1, need: h => h.p,
     basis: "한 사람 1개", pick: "연기와 유독가스를 막는 인증 제품으로. 자는 방과 현관에 나눠 두세요." },

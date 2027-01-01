@@ -1,5 +1,5 @@
 "use strict";
-const KEY = "miri-data", APP_VER = "v1.1";
+const KEY = "miri-data", APP_VER = "v1.2";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -61,6 +61,7 @@ const byExp = (a, b) => (a.exp || "9999") < (b.exp || "9999") ? -1 : 1;
 function alerts() {   // 기한이 지났거나 알림 기간 안에 든 것
   return all().flatMap(i => lotsOf(i.id).filter(l => l.exp && left(l.exp) <= db.lead).map(l => ({ i, l, n: left(l.exp) }))).sort((a, b) => a.n - b.n);
 }
+const noDate = i => i.exp && !i.mine && lotsOf(i.id).some(l => !l.exp);   // 기한이 있어야 하는데 안 적은 것
 function sitStat(s, key = "must") {
   const a = s[key].map(([id]) => item(id)).filter(i => need(i) > 0);
   return { n: a.filter(ready).length, m: a.length };
@@ -85,6 +86,7 @@ const P = {
   blackout: "M13 3L5 13.5h6L10 21l8-10.5h-6z", nowater: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11M4 4l16 16",
   wildfire: "M8 3l5 8h-2.5l4 6H2l4-6H3.500zM8 17v4M18 21c-2 0-3-1.300-3-3 0-2 2-2.500 2-5 2.500 1.500 4 3.300 4 5s-1 3-3 3", fire: "M12 21c-4 0-6.500-2.600-6.500-6 0-4 4-6 4-11 4 1.500 5.500 5 5.500 7 .8-.5 1.300-1.300 1.500-2.500 1.500 2 2 4 2 6.500 0 3.400-2.500 6-6.500 6",
   virus: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 7V3M12 21v-4M7 12H3M21 12h-4M8.500 8.500L5.600 5.600M18.400 18.400l-2.900-2.900M8.500 15.500l-2.900 2.900M18.400 5.600l-2.900 2.900", war: "M12 3l8 3v6c0 4.500-3.300 7.500-8 9-4.700-1.500-8-4.500-8-9V6zM12 8v5M12 16v.2",
+  cam: "M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4zM12 10a3.200 3.200 0 1 0 0 6.400 3.200 3.200 0 0 0 0-6.400",
   bag: "M6 9a6 6 0 0 1 12 0v11H6zM9.500 4V2.500h5V4M9 13h6v4H9z",
 };
 const svg = (n, c = "") => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
@@ -116,7 +118,7 @@ function sitRow(s) {
 const alertRow = ({ i, l, n }) => `<button class="row" data-open="item:${i.id}"><span><span class="t">${esc(label(i))} ${l.q}${esc(i.unit)}</span><span class="s">${dot(l.exp)} · ${l.place}</span></span><span class="badge ${tone(n)}">${expText(i, n)}</span></button>`;
 
 function viewHome() {
-  const d = days(), min = Math.min(d.water, d.food, d.toilet), goal = db.home.d, al = alerts();
+  const d = days(), min = Math.min(d.water, d.food, d.toilet), goal = db.home.d, al = alerts(), miss = all().filter(noDate).length;
   const weak = min >= goal ? "" : d.toilet === min ? "화장실" : d.water === min ? "물" : "먹을 것";
   const txt = min >= goal ? `목표한 ${goal}일을<br>버틸 수 있어요` : min === 0 ? `${weak}부터<br>준비해 볼까요` : `${weak}까지 채우면<br>더 오래 버텨요`;
   const on = sits(), s = on.find(x => x.id === SEASON[new Date().getMonth()]) || on[0], st = sitStat(s);
@@ -125,7 +127,7 @@ function viewHome() {
   <div class="hero"><div class="hero-num">${min > 99 ? "99+" : min}<small>일</small></div><div class="hero-txt">${txt}</div></div>
   <div class="terms">${[["물", d.water, "water"], ["먹을 것", d.food, "rice"], ["화장실", d.toilet, "toiletbag"]].map(([k, v, id]) => `<button class="term" data-open="item:${id}"><span class="d">${k}</span><span class="n ${v < goal ? "bad" : ""}">${v}일</span></button>`).join("")}</div>
   <section><div class="sec-h"><h3>기한 알림</h3><span>${db.lead}일 전부터</span></div>
-  ${al.length ? `<div class="list">${al.slice(0, 5).map(alertRow).join("")}</div>${al.length > 5 ? `<button class="btn ghost wide" style="margin-top:10px" data-open="alerts">${al.length}개 모두 보기</button>` : ""}` : `<div class="card" style="margin-top:0">곧 기한이 끝나는 물품이 없어요.</div>`}</section>
+  ${al.length ? `<div class="list">${al.slice(0, 5).map(alertRow).join("")}</div>${al.length > 5 ? `<button class="btn ghost wide" style="margin-top:10px" data-open="alerts">${al.length}개 모두 보기</button>` : ""}` : `<div class="card" style="margin-top:0">곧 기한이 끝나는 물품이 없어요.</div>`}${miss ? `<button class="btn ghost wide" style="margin-top:10px" data-do="nodate">유통기한을 안 적은 물품 ${miss}가지</button>` : ""}</section>
   <div class="pick">${svg(s.id, "ic")}<div class="k">${new Date().getMonth() + 1}월에 살펴볼 상황</div><h2>${s.name}</h2><p>${s.line}</p>
   <div class="actions"><button class="btn primary" data-open="sit:${s.id}">준비물 보기 (${st.n}/${st.m})</button><button class="btn ghost" data-buy="${s.id}">부족한 것</button></div></div>
   ${others.length ? `<section><div class="sec-h"><h3>다른 상황</h3><span>${levelName(db.level)} 기준</span></div><div class="list">${others.map(sitRow).join("")}</div></section>` : ""}`;
@@ -142,18 +144,18 @@ const bagItems = () => all().filter(i => i.bag && i.id !== "backpack" && (need(i
 
 function stockRow(i) {
   const h = have(i), n = need(i), e = lotsOf(i.id).filter(l => l.exp).sort(byExp)[0], d = e && left(e.exp);
-  const sub = db.skip[i.id] ? "우리 집은 필요 없음" : e ? `<span class="${tone(d)}">${i.check ? "점검일 " : ""}${dot(e.exp)} · ${expText(i, d)}</span>` : h ? "날짜 없음" : need(i) ? "아직 없어요" : tier(i) > db.level ? `${levelName(tier(i))} 단계 물품` : "우리 집 설정에서는 빠짐";
+  const sub = noDate(i) ? `<span class="warn">유통기한을 넣어 주세요</span>` : db.skip[i.id] ? "우리 집은 필요 없음" : e ? `<span class="${tone(d)}">${i.check ? "점검일 " : ""}${dot(e.exp)} · ${expText(i, d)}</span>` : h ? "날짜 없음" : need(i) ? "아직 없어요" : tier(i) > db.level ? `${levelName(tier(i))} 단계 물품` : "우리 집 설정에서는 빠짐";
   return `<div class="row ${h || lotsOf(i.id).length ? "" : "off"}"><button class="open" data-open="item:${i.id}"><span class="t">${esc(label(i))}</span><span class="s">${sub}</span></button>
   <div class="step"><button class="rnd" data-minus="${i.id}" aria-label="${esc(i.name)} 하나 쓰기" ${lotsOf(i.id).length ? "" : "disabled"}><span>${svg("minus")}</span></button><b class="${n && h >= n ? "good" : ""}">${h}<small>${n ? `/ ${n}${esc(i.unit)}` : esc(i.unit)}</small></b><button class="rnd" data-plus="${i.id}" aria-label="${esc(i.name)} 더하기"><span>${svg("plus")}</span></button></div></div>`;
 }
 function viewStock() {
-  const own = i => need(i) > 0 || lotsOf(i.id).length || i.mine, inCat = i => ui.cat === "all" || (ui.cat === "have" ? lotsOf(i.id).length : i.cat === ui.cat);
+  const own = i => need(i) > 0 || lotsOf(i.id).length || i.mine, inCat = i => ui.cat === "all" || (ui.cat === "have" ? lotsOf(i.id).length : ui.cat === "nodate" ? noDate(i) : i.cat === ui.cat);
   const list = all().filter(inCat), rest = list.filter(i => !own(i)).length, show = list.filter(i => ui.more || own(i));
   const chip = (id, n) => `<button class="chip" data-cat="${id}" aria-pressed="${ui.cat === id}">${n}</button>`;
   return topBar() + `<h1 class="page-h">집에 있는 것</h1><p class="lead">더하기를 누르면 수량과 기한을 적어요. 빼기를 누르면 기한이 빠른 것부터 줄어요.</p>
   <div style="margin-top:16px">${levelPick()}</div>
-  <div class="chips scroll">${chip("all", "전체")}${chip("have", "있는 것만")}${CATS.map(c => chip(c.id, c.name)).join("")}</div>
-  ${CATS.map(c => { const a = show.filter(i => i.cat === c.id); return a.length ? `<section><div class="sec-h"><h3>${c.name}</h3><span>${a.filter(ready).length} / ${a.filter(i => need(i) > 0).length} 준비</span></div><div class="list">${a.map(stockRow).join("")}</div></section>` : ""; }).join("") || `<div class="empty">${ui.cat === "have" ? "아직 넣은 물품이 없어요. 전체를 눌러 집에 있는 것부터 더해 보세요." : "이 단계에서는 챙길 것이 없어요."}</div>`}
+  <div class="chips scroll">${chip("all", "전체")}${chip("have", "있는 것만")}${all().some(noDate) || ui.cat === "nodate" ? chip("nodate", "기한 안 적음") : ""}${CATS.map(c => chip(c.id, c.name)).join("")}</div>
+  ${CATS.map(c => { const a = show.filter(i => i.cat === c.id); return a.length ? `<section><div class="sec-h"><h3>${c.name}</h3><span>${a.filter(ready).length} / ${a.filter(i => need(i) > 0).length} 준비</span></div><div class="list">${a.map(stockRow).join("")}</div></section>` : ""; }).join("") || `<div class="empty">${ui.cat === "have" ? "아직 넣은 물품이 없어요. 전체를 눌러 집에 있는 것부터 더해 보세요." : ui.cat === "nodate" ? "유통기한을 모두 적었어요." : "이 단계에서는 챙길 것이 없어요."}</div>`}
   <div class="foot">${rest || ui.more ? `<button class="btn ghost wide" data-do="more">${ui.more ? "이 단계 물품만 보기" : `빠진 물품 ${rest}가지도 보기`}</button>` : ""}<button class="btn ghost wide" data-open="custom">목록에 없는 물품 추가</button></div>`;
 }
 
@@ -196,7 +198,7 @@ function sheetItem(id) {
   <div class="facts"><div class="fact"><span class="k">있는 것</span><span class="v">${have(i)}${esc(i.unit)}</span></div><div class="fact"><span class="k">필요한 것</span><span class="v">${n}${esc(i.unit)}</span></div><div class="fact"><span class="k">더 살 것</span><span class="v ${short(i) ? "bad" : "good"}">${short(i) ? short(i) + esc(i.unit) : "없음"}</span></div></div>
   <p class="small" style="margin:8px 0 0">${n ? "필요한 수량: " + esc(i.basis) : db.skip[id] ? "필요 없음으로 표시했어요." : tier(i) > db.level ? `‘${levelName(tier(i))}’ 단계부터 챙기는 물품이에요.` : "지금 우리 집 설정에서는 필요하지 않아요."}</p>
   <section><div class="sec-h"><h3>${i.check ? "보관과 점검" : "보관과 기한"}</h3></div>
-  ${L.length ? `<div class="list">${L.map(l => { const d = l.exp && left(l.exp); return `<div class="row"><button class="open" data-open="lot:${id}:${l.id}"><span class="t">${l.q}${esc(i.unit)} · ${l.place}</span><span class="s">${l.exp ? (i.check ? "다음 점검일 " : "") + dot(l.exp) : "날짜 없음"} · 눌러서 고치기</span></button>${l.exp && i.check && d <= db.lead ? `<button class="btn ghost" data-checked="${id}:${l.id}">점검했어요</button>` : l.exp ? `<span class="badge ${tone(d)}">${expText(i, d)}</span>` : ""}</div>`; }).join("")}</div>` : `<div class="card" style="margin-top:0">아직 넣은 것이 없어요.</div>`}
+  ${L.length ? `<div class="list">${L.map(l => { const d = l.exp && left(l.exp); return `<div class="row"><button class="open" data-open="lot:${id}:${l.id}"><span class="t">${l.q}${esc(i.unit)} · ${l.place}</span><span class="s">${l.exp ? (i.check ? "다음 점검일 " : "") + dot(l.exp) : i.exp && !i.mine ? `<span class="warn">유통기한을 넣어 주세요</span>` : "날짜 없음"} · 눌러서 고치기</span></button>${l.exp && i.check && d <= db.lead ? `<button class="btn ghost" data-checked="${id}:${l.id}">점검했어요</button>` : l.exp ? `<span class="badge ${tone(d)}">${expText(i, d)}</span>` : ""}</div>`; }).join("")}</div>` : `<div class="card" style="margin-top:0">아직 넣은 것이 없어요.</div>`}
   <div class="foot" style="margin-top:12px"><button class="btn primary wide" data-open="lot:${id}">수량과 기한 넣기</button></div></section>
   ${i.pick ? `<section><div class="sec-h"><h3>이런 것을 고르세요</h3></div><p style="margin:0">${i.pick}</p>${i.life ? `<div class="card"><p>${i.life}</p></div>` : ""}
   <div class="foot" style="margin-top:12px"><a class="btn ghost wide" target="_blank" rel="noopener noreferrer" href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(i.name.replace(/[()·]/g, " ").replace(/\s+/g, " ").trim())}">네이버 쇼핑에서 찾아보기</a></div></section>` : ""}
@@ -206,13 +208,13 @@ function sheetItem(id) {
 
 function sheetLot(id, lid) {
   const i = item(id); if (!i) return bar();
-  const l = lotsOf(id).find(x => x.id === lid), q = l ? l.q : Math.max(1, short(i));
-  const exp = l ? l.exp || "" : i.check ? addMonths(i.check) : "";
+  const l = lotsOf(id).find(x => x.id === lid), dr = ui.stack.at(-1).draft || {}, q = dr.q ?? (l ? l.q : Math.max(1, short(i))), place = dr.place || (l ? l.place : "집");
+  const exp = dr.exp !== undefined ? dr.exp : l ? l.exp || "" : i.check ? addMonths(i.check) : "";
   const sug = i.check ? [3, 6, 12] : id === "ext" ? [12, 60, 120] : [6, 12, 24, 36, 60];
   return bar(l ? "고치기" : "넣기") + `<h2>${esc(i.name)}</h2><form id="lotForm" data-item="${id}" data-lot="${lid || ""}">
   <div class="field"><label for="q">수량 (${esc(i.unit)})</label><div class="qty"><button type="button" class="rnd" data-q="-1" aria-label="하나 줄이기"><span>${svg("minus")}</span></button><input id="q" type="text" inputmode="numeric" maxlength="4" value="${q}"><button type="button" class="rnd" data-q="1" aria-label="하나 늘리기"><span>${svg("plus")}</span></button></div></div>
-  <div class="field"><label for="exp">${i.check ? "다음 점검일" : "유통기한 (소비기한)"}</label><input id="exp" type="date" value="${exp}"><div class="chips">${sug.map(m => `<button type="button" class="chip" data-mon="${m}">${m % 12 ? m + "개월" : m / 12 + "년"} 뒤</button>`).join("")}<button type="button" class="chip" data-mon="0">날짜 없음</button></div><p class="small" style="margin:8px 0 0">${i.check ? "기한 대신 잘 켜지는지, 상하지 않았는지 살펴볼 날이에요." : i.life || (i.exp ? "포장에 적힌 날짜를 넣어야 정확하게 알려 드려요." : "기한이 없는 물품은 비워 두세요.")}</p></div>
-  <div class="field"><span class="lb">두는 곳</span><div class="chips">${PLACES.map(p => `<button type="button" class="chip" data-place="${p}" aria-pressed="${p === (l ? l.place : "집")}">${p}</button>`).join("")}</div></div>
+  <div class="field"><label for="exp">${i.check ? "다음 점검일" : "유통기한 (소비기한)"}</label>${i.exp ? `<button type="button" class="btn primary wide" style="margin-bottom:10px" data-do="scan">${svg("cam")}카메라로 날짜 읽기</button>` : ""}<input id="exp" type="date" value="${exp}"><div class="chips">${sug.map(m => `<button type="button" class="chip" data-mon="${m}">${m % 12 ? m + "개월" : m / 12 + "년"} 뒤</button>`).join("")}<button type="button" class="chip" data-mon="0">날짜 없음</button></div><p class="small" style="margin:8px 0 0">${i.check ? "기한 대신 잘 켜지는지, 상하지 않았는지 살펴볼 날이에요." : i.life || (i.exp ? "포장에 적힌 날짜를 넣어야 정확하게 알려 드려요." : "기한이 없는 물품은 비워 두세요.")}</p></div>
+  <div class="field"><span class="lb">두는 곳</span><div class="chips">${PLACES.map(p => `<button type="button" class="chip" data-place="${p}" aria-pressed="${p === place}">${p}</button>`).join("")}</div></div>
   <div class="foot"><button class="btn primary wide">저장</button>${l ? `<button type="button" class="btn ghost danger wide" data-dellot="${id}:${lid}">다 썼어요 (지우기)</button>` : ""}</div></form>`;
 }
 
@@ -253,11 +255,12 @@ function sheetCustom() {
 }
 const sheetAlerts = () => bar("기한 알림") + `<h2>기한이 다가온 물품</h2><div class="list" style="margin-top:16px">${alerts().map(alertRow).join("")}</div>`;
 
-const SHEETS = { sit: sheetSit, item: sheetItem, lot: sheetLot, bag: sheetBag, home: sheetHome, welcome: sheetWelcome, custom: sheetCustom, alerts: sheetAlerts };
+const SHEETS = { sit: sheetSit, item: sheetItem, lot: sheetLot, bag: sheetBag, home: sheetHome, welcome: sheetWelcome, custom: sheetCustom, alerts: sheetAlerts, scan: sheetScan };
 
 /* ---------- 그리기와 뒤로가기 ---------- */
 let shown = null;
 function render() {
+  stopScan();
   $("app").innerHTML = { home: viewHome, sit: viewSit, stock: viewStock, buy: viewBuy }[ui.tab]();
   document.querySelectorAll(".tab").forEach(t => t.dataset.tab === ui.tab ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current"));
   const v = ui.stack.at(-1), sh = $("sheet");
@@ -265,6 +268,7 @@ function render() {
   if (v) { const [k, ...a] = v.key.split(":"); const y = shown === v ? sh.scrollTop : v.y || 0; sh.innerHTML = `<div class="sheet-in">${SHEETS[k](...a)}</div>`; sh.scrollTop = y; }
   else sh.innerHTML = "";
   shown = v || null;
+  if (v?.key.startsWith("scan:")) startScan(v.key.slice(5));
 }
 function draw() {   // 가로로 민 분류 줄의 위치를 지키면서 다시 그린다
   const x = document.querySelector("#app .scroll")?.scrollLeft; render(); const c = document.querySelector("#app .scroll"); if (c && x) c.scrollLeft = x;
@@ -277,7 +281,7 @@ addEventListener("popstate", e => {
   if (!db.setup) { history.pushState(mark(), ""); return; }
   const s = e.state || { tab: "home", stack: [] }, old = ui.stack, moved = ui.tab !== s.tab;
   ui.tab = s.tab;
-  ui.stack = s.stack.filter(k => { const [t, id] = k.split(":"); return SHEETS[t] && t !== "welcome" && (!["item", "lot"].includes(t) || item(id)); }).map((k, n) => old[n]?.key === k ? old[n] : { key: k });
+  ui.stack = s.stack.filter(k => { const [t, id] = k.split(":"); return SHEETS[t] && t !== "welcome" && (!["item", "lot", "scan"].includes(t) || item(id)); }).map((k, n) => old[n]?.key === k ? old[n] : { key: k });
   draw(); if (moved) scrollTo(0, 0);
 });
 function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 2600); }
@@ -329,10 +333,13 @@ const ACT = {
   install: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
   hideinstall: () => { db.hideInstall = true; save(); render(); },
   start: () => { db.setup = true; save(); ui.stack = []; ui.tab = "stock"; history.replaceState({ tab: "home", stack: [] }, ""); history.pushState(mark(), ""); render(); scrollTo(0, 0); toast("집에 있는 것부터 더하기를 눌러 주세요"); },
+  nodate: () => { ui.cat = "nodate"; goTab("stock"); },
   more: () => { ui.more = !ui.more; draw(); },
   sharebuy: shareBuy, cal: () => toCalendar(false), calall: () => toCalendar(true),
   export: () => sendFile(`미리챙김_기록_${ymd(new Date())}.json`, JSON.stringify(db), "application/json"),
   import: () => $("file").click(),
+  scan: () => { const f = $("lotForm"); ui.stack.at(-1).draft = { q: int($("q").value, 1, 9999, 1), exp: $("exp").value, place: f.querySelector('[data-place][aria-pressed="true"]').dataset.place }; open("scan:" + f.dataset.item); },
+  rescan: () => render(), pickphoto: () => $("photo").click(),
 };
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t || t.disabled) return;

@@ -127,6 +127,12 @@ button.row{width:100%;text-align:left;padding:11px 2px}
 .set{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);min-height:58px;gap:10px}
 .set .s{display:block;font-size:12.5px;color:var(--muted);line-height:1.4}
 .foot{margin-top:24px;display:grid;gap:8px}
+.cam{position:relative;margin-top:14px;height:min(46vh,380px);border-radius:16px;overflow:hidden;background:#111}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam .band{position:absolute;left:5%;right:5%;top:50%;height:88px;transform:translateY(-50%);border:2px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+.cam.still{height:auto}.cam canvas{display:block;width:100%;cursor:crosshair}
+.date{font-family:var(--display);font-weight:800;font-size:28px;line-height:1.3;font-variant-numeric:tabular-nums}
+.btn svg{width:20px;height:20px}
 .src{padding-left:18px;margin:8px 0 0;font-size:13px}
 .src li{margin:4px 0}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:9px 18px;border-radius:20px;font-size:13.5px;z-index:40;width:max-content;max-width:calc(100vw - 36px);text-align:center}
